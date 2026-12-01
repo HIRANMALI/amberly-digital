@@ -38,6 +38,7 @@ interface UserRecord {
   name?: string;
   full_name?: string;
   avatar_url?: string;
+  plan?: string;
   credits?: number;
   tasks_today?: number;
   total_tasks?: number;
@@ -122,6 +123,7 @@ export function AdminDashboard() {
   const [creditModalUser, setCreditModalUser] = useState<UserRecord | null>(null);
   const [creditAmount, setCreditAmount] = useState<number>(50);
   const [creditAction, setCreditAction] = useState<"add" | "deduct" | "set">("add");
+  const [creditReason, setCreditReason] = useState<string>("Admin manual adjustment");
   const [creditSubmitting, setCreditSubmitting] = useState<boolean>(false);
 
   // Show Toast
@@ -223,6 +225,7 @@ export function AdminDashboard() {
           userId: creditModalUser.id,
           amount: creditAmount,
           action: creditAction,
+          reason: creditReason,
         }),
       });
       const data = await res.json();
@@ -238,6 +241,35 @@ export function AdminDashboard() {
       alert(err.message || "Error updating credits");
     } finally {
       setCreditSubmitting(false);
+    }
+  };
+
+  // Handle Plan Switch (Free <-> Pro)
+  const handleTogglePlan = async (user: UserRecord) => {
+    const nextPlan = user.plan === "pro" ? "free" : "pro";
+    if (!confirm(`Switch ${user.email} to ${nextPlan.toUpperCase()} plan?`)) return;
+    try {
+      const res = await fetch("/api/admin/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          userId: user.id,
+          plan: nextPlan,
+          grant_cycle_credits: nextPlan === "pro",
+          reason: `Admin switched user to ${nextPlan}`,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success !== false) {
+        showToast(`Switched ${user.email} to ${nextPlan.toUpperCase()}!`);
+        fetchUsers();
+        fetchStats();
+      } else {
+        alert(data.error || "Failed to switch plan");
+      }
+    } catch (err: any) {
+      alert(err.message || "Error updating plan");
     }
   };
 
@@ -662,8 +694,8 @@ export function AdminDashboard() {
               <thead className="bg-slate-950 text-white font-mono uppercase text-[11px] tracking-wider">
                 <tr>
                   <th className="p-3 border-r border-slate-800">User / Identity</th>
-                  <th className="p-3 border-r border-slate-800">User ID</th>
-                  <th className="p-3 border-r border-slate-800">Current Credits</th>
+                  <th className="p-3 border-r border-slate-800">Plan</th>
+                  <th className="p-3 border-r border-slate-800">Credit Wallet</th>
                   <th className="p-3 border-r border-slate-800">Joined Date</th>
                   <th className="p-3 text-right">Actions</th>
                 </tr>
@@ -686,9 +718,17 @@ export function AdminDashboard() {
                       </div>
                     </td>
 
-                    {/* ID */}
-                    <td className="p-3 border-r border-slate-200 font-mono text-slate-600 text-[11px]">
-                      {user.id}
+                    {/* Plan */}
+                    <td className="p-3 border-r border-slate-200 font-mono text-[11px]">
+                      <span
+                        className={`inline-block px-2 py-1 font-black uppercase border ${
+                          user.plan === "pro"
+                            ? "bg-slate-950 text-amber-400 border-slate-950"
+                            : "bg-slate-100 text-slate-700 border-slate-300"
+                        }`}
+                      >
+                        {(user.plan || "free").toUpperCase()}
+                      </span>
                     </td>
 
                     {/* Credits */}
@@ -705,12 +745,24 @@ export function AdminDashboard() {
                     </td>
 
                     {/* Actions */}
-                    <td className="p-3 text-right space-x-2">
+                    <td className="p-3 text-right space-x-2 whitespace-nowrap">
+                      <button
+                        onClick={() => handleTogglePlan(user)}
+                        className={`px-3 py-1.5 font-mono font-bold text-xs border border-slate-950 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all cursor-pointer inline-flex items-center gap-1 ${
+                          user.plan === "pro"
+                            ? "bg-white hover:bg-slate-100 text-slate-950"
+                            : "bg-emerald-400 hover:bg-emerald-300 text-slate-950"
+                        }`}
+                      >
+                        {user.plan === "pro" ? "Set Free" : "Make Pro"}
+                      </button>
+
                       <button
                         onClick={() => {
                           setCreditModalUser(user);
                           setCreditAmount(50);
                           setCreditAction("add");
+                          setCreditReason("Admin manual adjustment");
                         }}
                         className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono font-bold text-xs border border-slate-950 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all cursor-pointer inline-flex items-center gap-1"
                       >
@@ -1002,15 +1054,15 @@ export function AdminDashboard() {
               </button>
             </div>
 
-            <div className="bg-slate-50 p-3 border border-slate-200 text-xs font-mono">
+            <div className="bg-slate-50 p-3 border border-slate-200 text-xs font-mono space-y-1">
               <p>
-                <strong>User:</strong> {creditModalUser.name || "User"}
+                <strong>User:</strong> {creditModalUser.name || "User"} ({(creditModalUser.plan || "free").toUpperCase()})
               </p>
               <p>
                 <strong>Email:</strong> {creditModalUser.email}
               </p>
               <p>
-                <strong>Current Credits:</strong> {creditModalUser.credits ?? 0}
+                <strong>Balance:</strong> {creditModalUser.credits ?? 0} Credits
               </p>
             </div>
 

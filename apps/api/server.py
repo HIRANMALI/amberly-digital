@@ -33,9 +33,24 @@ async def lifespan(app: FastAPI):
     try:
         from sqlalchemy import text
         from db.database import engine
+        from db.migrations import ensure_billing_schema
         async with engine.begin() as conn:
             await conn.execute(text("SELECT 1"))
-        logger.info("[Startup] Database connected successfully.")
+        await ensure_billing_schema(engine)
+        from db.database import AsyncSessionLocal
+        from modules.tasks.models import Task
+        from modules.billing.service import refund_task_credits
+        from sqlalchemy import select
+        async with AsyncSessionLocal() as db:
+            stale_res = await db.execute(select(Task).where(Task.status == "running"))
+            stale_tasks = list(stale_res.scalars().all())
+            for st in stale_tasks:
+                st.status = "failed"
+                st.error_message = "Interrupted by server restart"
+                await db.commit()
+                await refund_task_credits(db, st.task_id, reason="Server restarted mid-generation", actor="system")
+                logger.info(f"[Startup] Marked stale running task {st.task_id} -> failed & refunded if applicable")
+        logger.info("[Startup] Database connected and billing schema verified.")
     except Exception as e:
         logger.error(f"[Startup] Database connection failed: {e}")
 
@@ -110,6 +125,9 @@ app.include_router(users_router, prefix="/api/v1/users", tags=["users"])
 from modules.admin.router import router as admin_router
 app.include_router(admin_router, prefix="/api/v1/admin", tags=["admin"])
 
+from modules.billing.router import router as billing_router
+app.include_router(billing_router, prefix="/api/v1/billing", tags=["billing"])
+
 
 # ═══════════════════════════════════════════════════
 # Static files + Root
@@ -180,4 +198,24 @@ async def get_voices():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("server:app", host="0.0.0.0", port=8765, log_level="info", reload=True)
+
+    app_dir = os.path.dirname(os.path.abspath(__file__))
+    watch_dirs = [
+        os.path.join(app_dir, d)
+        for d in ("core", "db", "models", "modules", "utils")
+        if os.path.isdir(os.path.join(app_dir, d))
+    ]
+    port = int(os.getenv("PORT", "8765"))
+    enable_reload = (
+        os.getenv("UVICORN_RELOAD", "1").lower() in ("1", "true", "yes")
+        and not os.getenv("RENDER")
+        and not os.getenv("RAILWAY_ENVIRONMENT")
+    )
+    uvicorn.run(
+        "server:app",
+        host="0.0.0.0",
+        port=port,
+        log_level="info",
+        reload=enable_reload,
+        reload_dirs=watch_dirs if enable_reload else None,
+    )

@@ -116,9 +116,17 @@ import { SERVICES } from "@/lib/seo-data";
           AI STUDIO
         </a>
 
-        <!-- Used AI Credits Display -->
+        <a
+          href="/pricing"
+          class="text-xs font-mono font-black text-slate-900 hover:text-amber-600 transition-colors uppercase tracking-widest py-2"
+        >
+          Pricing
+        </a>
+
+        <!-- AI Credits Display with + Pricing shortcut -->
         <div
-          class="flex items-center gap-2 pl-2 pr-2.5 py-1.5 border-2 border-slate-950 bg-amber-500/10 text-slate-950 select-none ml-4 whitespace-nowrap"
+          class="credits-pill flex items-center gap-2 pl-2.5 pr-1.5 py-1 border-2 border-slate-950 bg-amber-500/10 text-slate-950 select-none ml-4 whitespace-nowrap"
+          title="30 free credits on sign up — click + for plans"
         >
           <svg
             class="w-3.5 h-3.5 text-amber-600 fill-amber-600 animate-pulse shrink-0"
@@ -129,10 +137,28 @@ import { SERVICES } from "@/lib/seo-data";
             ></polygon></svg
           >
           <span
-            class="font-display font-black text-base text-slate-950 leading-none"
+            class="credits-display font-display font-black text-sm text-slate-950 leading-none"
           >
-            <span class="credits-counter">0</span> / 5
+            30 Credits
           </span>
+          <a
+            href="/pricing"
+            class="w-6 h-6 bg-slate-950 hover:bg-amber-500 text-white hover:text-slate-950 flex items-center justify-center transition-colors shrink-0"
+            title="Get more credits"
+            aria-label="Get more credits"
+          >
+            <svg
+              class="w-3.5 h-3.5"
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              ><path d="M5 12h14"></path><path d="M12 5v14"></path></svg
+            >
+          </a>
         </div>
 
         <a
@@ -217,6 +243,12 @@ import { SERVICES } from "@/lib/seo-data";
     >
       Task History
     </a>
+    <a
+      href="/pricing"
+      class="mobile-menu-link text-sm font-black font-mono uppercase tracking-widest text-slate-900 hover:text-amber-600 transition-colors py-2 border-b border-slate-100"
+    >
+      Pricing
+    </a>
     <!-- Mobile Services Collapse -->
     <div class="flex flex-col">
       <button
@@ -254,24 +286,40 @@ import { SERVICES } from "@/lib/seo-data";
     </div>
   </div>
 
-  <!-- Mobile Used AI Credits Display -->
+  <!-- Mobile AI Credits Display with + Pricing shortcut -->
   <div
-    class="flex items-center gap-2.5 px-4 py-3 bg-amber-500/10 border-2 border-slate-950"
+    class="credits-pill flex items-center justify-between gap-2.5 pl-4 pr-2 py-2.5 bg-amber-500/10 border-2 border-slate-950"
   >
-    <svg
-      class="w-3.5 h-3.5 text-amber-600 fill-amber-600 animate-pulse shrink-0"
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      ><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg
+    <div class="flex items-center gap-2.5">
+      <svg
+        class="w-3.5 h-3.5 text-amber-600 fill-amber-600 animate-pulse shrink-0"
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        ><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg
+      >
+      <span class="credits-display font-display font-black text-base text-slate-950 leading-none">
+        30 Credits
+      </span>
+    </div>
+    <a
+      href="/pricing"
+      class="mobile-menu-link w-8 h-8 bg-slate-950 hover:bg-amber-500 text-white hover:text-slate-950 flex items-center justify-center transition-colors shrink-0"
+      title="Get more credits"
+      aria-label="Get more credits"
     >
-    <span
-      class="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-700"
-      >AI Credits:</span
-    >
-    <span class="font-display font-black text-base text-slate-950 leading-none">
-      <span class="credits-counter">0</span>/5
-    </span>
+      <svg
+        class="w-4 h-4"
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="3"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        ><path d="M5 12h14"></path><path d="M12 5v14"></path></svg
+      >
+    </a>
   </div>
 
   <a
@@ -297,10 +345,10 @@ import { SERVICES } from "@/lib/seo-data";
 <script is:inline>
   (function () {
     try {
-      const cached = localStorage.getItem("ai_credits_used");
-      if (cached !== null) {
-        document.querySelectorAll(".credits-counter").forEach(function (el) {
-          el.textContent = cached;
+      const display = localStorage.getItem("ai_credits_display");
+      if (display !== null) {
+        document.querySelectorAll(".credits-display").forEach(function (el) {
+          el.textContent = display;
         });
       }
     } catch (e) {}
@@ -381,20 +429,29 @@ import { SERVICES } from "@/lib/seo-data";
   );
 
   // Load cached value immediately on initial load / navigation to prevent flicker
-  const cached = localStorage.getItem("ai_credits_used");
-  if (cached !== null) {
-    document.querySelectorAll(".credits-counter").forEach((el) => {
-      el.textContent = cached;
+  const cachedDisplay = localStorage.getItem("ai_credits_display");
+  if (cachedDisplay !== null) {
+    document.querySelectorAll(".credits-display").forEach((el) => {
+      el.textContent = cachedDisplay;
     });
   }
 
-  // Listen to local scanner state updates (before and after scans)
+  // Listen to studio credit balance updates
   window.addEventListener("creditsUpdated", ((e: CustomEvent) => {
-    if (e.detail && typeof e.detail.used === "number") {
-      localStorage.setItem("ai_credits_used", String(e.detail.used));
-      document.querySelectorAll(".credits-counter").forEach((el) => {
-        el.textContent = String(e.detail.used);
-      });
-    }
+    const d = e.detail;
+    if (!d) return;
+    const credits = typeof d.totalCredits === "number" ? d.totalCredits : 30;
+    const text = `${credits} Credits`;
+    const title = d.plan === "pro"
+      ? `Amber Pro — ${credits} credits remaining (click + to manage)`
+      : `${credits} credits remaining — click + for more`;
+
+    localStorage.setItem("ai_credits_display", text);
+    document.querySelectorAll(".credits-display").forEach((el) => {
+      el.textContent = text;
+    });
+    document.querySelectorAll(".credits-pill").forEach((el) => {
+      el.setAttribute("title", title);
+    });
   }) as EventListener);
 </script>

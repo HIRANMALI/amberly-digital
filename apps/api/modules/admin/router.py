@@ -19,6 +19,9 @@ from sqlalchemy import func, or_, desc
 from db.database import get_db
 from modules.users.models import User, UserRole
 from modules.tasks.models import Task
+from modules.billing.models import CreditTransaction
+from modules.billing.schemas import AdminCreditAdjustmentRequest, AdminPlanUpdateRequest
+from modules.billing.service import adjust_user_credits, set_user_plan
 
 logger = logging.getLogger(__name__)
 
@@ -136,8 +139,8 @@ async def get_admin_stats(
         image_tasks = image_tasks_res.scalar_one() or 0
         video_tasks = max(0, total_tasks - image_tasks)
 
-        # Total credits granted
-        total_credits_res = await db.execute(select(func.sum(User.daily_task_limit)))
+        # Total credits granted across active wallets
+        total_credits_res = await db.execute(select(func.sum(User.credits)))
         total_credits = total_credits_res.scalar_one() or 0
 
         stats_data = {
@@ -243,8 +246,11 @@ async def get_admin_users(
                 "name": u.name or u.email.split("@")[0],
                 "full_name": u.name,
                 "avatar_url": u.avatar_url,
-                "credits": u.daily_task_limit,
-                "daily_task_limit": u.daily_task_limit,
+                "plan": u.plan or "free",
+                "plan_status": u.plan_status or "active",
+                "plan_interval": u.plan_interval,
+                "credits": max(0, u.credits),
+                "credits_reset_at": u.credits_reset_at.isoformat() if u.credits_reset_at else None,
                 "tasks_today": tasks_today,
                 "total_tasks": total_tasks,
                 "role": u.role.value if hasattr(u.role, "value") else str(u.role),
@@ -380,19 +386,13 @@ async def get_admin_tasks(
 
 
 # ═══════════════════════════════════════════════════
-# 4. User Credit Adjustments
+# 4. User Credit & Plan Adjustments
 # ═══════════════════════════════════════════════════
-
-class CreditAdjustmentRequest(BaseModel):
-    amount: int
-    action: str = "add"  # "add", "deduct", "set"
-    reason: Optional[str] = "Admin manual adjustment"
-
 
 @router.post("/users/{user_id}/credits")
 async def update_user_credits(
     user_id: str,
-    payload: CreditAdjustmentRequest,
+    payload: AdminCreditAdjustmentRequest,
     is_admin: bool = Depends(verify_admin_access),
     db: AsyncSession = Depends(get_db)
 ):
@@ -401,34 +401,105 @@ async def update_user_credits(
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid user UUID format")
 
-    user_res = await db.execute(select(User).where(User.id == uid))
-    user = user_res.scalars().first()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
+    try:
+        user = await adjust_user_credits(
+            db=db,
+            user_id=uid,
+            amount=payload.amount,
+            action=payload.action,
+            reason=payload.reason,
+            actor="admin",
+        )
+    except ValueError as e:
+        msg = str(e)
+        raise HTTPException(status_code=404 if "not found" in msg.lower() else 400, detail=msg)
 
-    amount = max(0, payload.amount)
-    action = payload.action.lower()
-
-    if action == "add":
-        user.daily_task_limit = user.daily_task_limit + amount
-    elif action == "deduct":
-        user.daily_task_limit = max(0, user.daily_task_limit - amount)
-    elif action == "set":
-        user.daily_task_limit = amount
-    else:
-        raise HTTPException(status_code=400, detail="Invalid action. Must be 'add', 'deduct', or 'set'.")
-
-    await db.commit()
-    await db.refresh(user)
-
-    logger.info(f"[Admin Credits] User {user.email} updated to {user.daily_task_limit} credits via action '{action}'")
+    credits_balance = max(0, user.credits)
+    logger.info(
+        f"[Admin Credits] User {user.email} updated via '{payload.action}': credits={user.credits}"
+    )
 
     return {
         "success": True,
         "message": f"Successfully updated credits for {user.email}",
         "user_id": str(user.id),
-        "credits": user.daily_task_limit,
-        "daily_task_limit": user.daily_task_limit
+        "plan": user.plan,
+        "credits": credits_balance,
+    }
+
+
+@router.post("/users/{user_id}/plan")
+async def update_user_plan(
+    user_id: str,
+    payload: AdminPlanUpdateRequest,
+    is_admin: bool = Depends(verify_admin_access),
+    db: AsyncSession = Depends(get_db)
+):
+    try:
+        uid = uuid.UUID(user_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid user UUID format")
+
+    try:
+        user = await set_user_plan(
+            db=db,
+            user_id=uid,
+            plan=payload.plan,
+            plan_interval=payload.plan_interval,
+            grant_cycle_credits=payload.grant_cycle_credits,
+            actor="admin",
+            reason=payload.reason,
+        )
+    except ValueError as e:
+        msg = str(e)
+        raise HTTPException(status_code=404 if "not found" in msg.lower() else 400, detail=msg)
+
+    credits_balance = max(0, user.credits)
+    logger.info(f"[Admin Plan] User {user.email} switched to plan={user.plan} (credits={credits_balance})")
+
+    return {
+        "success": True,
+        "message": f"Updated {user.email} to {user.plan.upper()} plan",
+        "user_id": str(user.id),
+        "plan": user.plan,
+        "credits": credits_balance,
+    }
+
+
+@router.get("/users/{user_id}/transactions")
+async def get_user_transactions_admin(
+    user_id: str,
+    limit: int = Query(50, ge=1, le=200),
+    is_admin: bool = Depends(verify_admin_access),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        uid = uuid.UUID(user_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid user UUID format")
+
+    res = await db.execute(
+        select(CreditTransaction)
+        .where(CreditTransaction.user_id == uid)
+        .order_by(desc(CreditTransaction.created_at))
+        .limit(limit)
+    )
+    rows = res.scalars().all()
+    return {
+        "success": True,
+        "transactions": [
+            {
+                "id": str(tx.id),
+                "task_ref": tx.task_ref,
+                "delta": tx.delta,
+                "balance_after": tx.balance_after,
+                "reason": tx.reason,
+                "actor": tx.actor,
+                "note": tx.note,
+                "created_at": tx.created_at.isoformat() if tx.created_at else None,
+            }
+            for tx in rows
+        ],
     }
 
 

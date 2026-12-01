@@ -56,12 +56,13 @@ async def update_task(db: AsyncSession, task: Task, updates: TaskUpdate) -> Task
     return task
 
 async def count_tasks_today(db: AsyncSession, user_id: uuid.UUID) -> int:
-    """Returns the number of tasks created by the user today (last 24 hours)."""
+    """Returns the number of tasks created by the user today (last 24 hours). Excludes failed tasks."""
     one_day_ago = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=1)
     result = await db.execute(
         select(func.count(Task.id))
         .where(Task.user_id == user_id)
         .where(Task.created_at >= one_day_ago)
+        .where(Task.status != "failed")
     )
     return result.scalar_one() or 0
 

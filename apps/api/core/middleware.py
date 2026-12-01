@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from modules.billing.service import QuotaError
 
 logger = logging.getLogger(__name__)
 
@@ -126,14 +127,31 @@ def register_standardized_responses(app: FastAPI):
     app.add_middleware(StandardizeResponseASGIMiddleware)
 
     # 2. Register Custom Exception Handlers
-    @app.exception_handler(StarletteHTTPException)
-    async def http_exception_handler(request, exc):
+    @app.exception_handler(QuotaError)
+    async def quota_exception_handler(request, exc: QuotaError):
         return JSONResponse(
             status_code=exc.status_code,
             content={
                 "code": exc.status_code,
-                "message": str(exc.detail),
-                "data": []
+                "message": exc.message,
+                "data": exc.to_detail(),
+            },
+        )
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_exception_handler(request, exc):
+        if isinstance(exc.detail, dict):
+            msg = str(exc.detail.get("message") or exc.detail.get("detail") or "Error")
+            data = exc.detail
+        else:
+            msg = str(exc.detail)
+            data = []
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "code": exc.status_code,
+                "message": msg,
+                "data": data
             }
         )
 

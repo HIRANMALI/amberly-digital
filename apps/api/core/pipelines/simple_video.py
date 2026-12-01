@@ -28,11 +28,13 @@ class SimpleVideoPipeline(BasePipeline):
         api_key: str,
         task_id: str,
         dir_name: Optional[str] = None,
+        video_model: str = "agnes-video-2.5-flash",
         progress_callback: Optional[Callable] = None,
         shutdown_event: Optional[asyncio.Event] = None,
     ):
         super().__init__(api_key, task_id, dir_name, progress_callback, shutdown_event)
-        self.video_api = AgnesVideoAPI(api_key=api_key)
+        self.video_model = video_model or "agnes-video-2.5-flash"
+        self.video_api = AgnesVideoAPI(api_key=api_key, model=self.video_model)
         self.video_api.shutdown_event = shutdown_event
 
     async def run(self, state: BaseTaskState) -> str:
@@ -80,7 +82,7 @@ class SimpleVideoPipeline(BasePipeline):
     def _save_task(self, video_id: str) -> None:
         task_file = os.path.join(self.working_dir, "task.json")
         with open(task_file, "w") as f:
-            json.dump({"video_id": video_id}, f, indent=2)
+            json.dump({"video_id": video_id, "model": self.video_model}, f, indent=2)
         curl_file = os.path.join(self.working_dir, "curl.sh")
         with open(curl_file, "w") as f:
             f.write(self._make_curl(video_id) + "\n")
@@ -91,6 +93,9 @@ class SimpleVideoPipeline(BasePipeline):
             try:
                 with open(task_file, "r") as f:
                     data = json.load(f)
+                if data.get("model"):
+                    self.video_model = data["model"]
+                    self.video_api.model = data["model"]
                 return data.get("video_id") or data.get("task_id")
             except Exception:
                 pass
@@ -102,6 +107,10 @@ class SimpleVideoPipeline(BasePipeline):
 
         state = self._state
         assert isinstance(state, SimpleVideoTask)
+
+        if getattr(state, "video_model", None):
+            self.video_model = state.video_model
+            self.video_api.model = state.video_model
 
         if os.path.exists(video_path):
             logger.info("[Simple] Video already exists, skipping")
@@ -127,14 +136,14 @@ class SimpleVideoPipeline(BasePipeline):
             video_output.save(video_path)
             return video_path
 
-        # Build reference image list
+        # Build reference image list (must be public URLs, e.g. Cloudinary)
         ref_images = []
         if state.reference_image:
             ref_images.append(state.reference_image)
         if state.end_frame_image:
             ref_images.append(state.end_frame_image)
 
-        await self._emit("video_gen", "running", f"Submitting video task (mode={state.mode})...", 0.1)
+        await self._emit("video_gen", "running", f"Submitting video task (model={self.video_model}, mode={state.mode})...", 0.1)
 
         video_id = await self.video_api.submit_video(
             prompt=state.prompt,
