@@ -37,13 +37,14 @@ class AgnesImageAPI:
     def __init__(
         self,
         api_key: str,
-        model: str = "agnes-image-2.1-flash",
+        model: str = "agnes-image-2.5-flash",
         max_retries: int = 3,
         retry_base_delay: float = 15.0,
     ):
         self.api_key = api_key
         self.model = model
-        self.i2i_model = "agnes-image-2.0-flash"
+        # 2.5-flash and 2.0-flash support both t2i and i2i directly; 2.1-flash delegates i2i to 2.0-flash
+        self.i2i_model = "agnes-image-2.0-flash" if model == "agnes-image-2.1-flash" else model
         self.max_retries = max_retries
         self.retry_base_delay = retry_base_delay
         self.headers = {
@@ -67,27 +68,31 @@ class AgnesImageAPI:
         prompt: str,
         reference_image_paths: List[str] = [],
         size: Optional[str] = None,
+        ratio: Optional[str] = None,
         **kwargs,
     ) -> ImageOutput:
         use_i2i = len(reference_image_paths) > 0
         model = self.i2i_model if use_i2i else self.model
+
+        extra_body: dict = {"response_format": "url"}
         payload: dict = {
             "model": model,
             "prompt": prompt,
-            "size": size or "1024x1024",
             "n": 1,
+            "extra_body": extra_body,
         }
+
+        if model == "agnes-image-2.5-flash" and ratio:
+            payload["size"] = size if size in ("1K", "2K", "3K", "4K") else "1K"
+            payload["ratio"] = ratio
+        else:
+            payload["size"] = size or "1024x1024"
 
         if reference_image_paths:
             resolved = [await self._resolve_image_ref(p) for p in reference_image_paths]
-            extra_body: dict = {"response_format": "url"}
-            if len(resolved) == 1:
-                extra_body["image"] = resolved[0]
-            else:
-                extra_body["image"] = resolved
-            payload["extra_body"] = extra_body
+            extra_body["image"] = resolved
 
-        logger.info(f"[AgnesImage] Generating ({'i2i' if use_i2i else 't2i'}): {prompt[:80]}...")
+        logger.info(f"[AgnesImage] Generating ({'i2i' if use_i2i else 't2i'}, model={model}): {prompt[:80]}...")
 
         resp = None
         for attempt in range(self.max_retries):

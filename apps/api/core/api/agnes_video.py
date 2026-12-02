@@ -1,9 +1,7 @@
-"""core.api.agnes_video — Agnes Video API wrapper (migrated from core/video_generator.py)"""
+"""core.api.agnes_video — Agnes Video API wrapper (Agnes Video 2.5 / 2.5 Flash)."""
 
 import asyncio
-import base64
 import logging
-import mimetypes
 import os
 from typing import List, Optional
 
@@ -18,14 +16,6 @@ _submission_semaphore = asyncio.Semaphore(7)
 
 BASE_URL = "https://apihub.agnes-ai.com/v1"
 API_ROOT = "https://apihub.agnes-ai.com"
-
-DURATION_PRESETS = {
-    5: (121, 24),
-    10: (241, 24),
-    15: (361, 24),
-    18: (409, 24),   # capped at 409 (API max for 720p); actual ~17s
-    20: (409, 24),   # capped at 409 (API max for 720p); actual ~17s
-}
 
 
 class VideoOutput:
@@ -43,12 +33,12 @@ class VideoOutput:
 
 
 class AgnesVideoAPI:
-    """Agnes Video generation API wrapper (t2v / i2v / ti2vid / keyframes)."""
+    """Agnes Video generation API wrapper for Agnes Video 2.5 and Agnes Video 2.5 Flash."""
 
     def __init__(
         self,
         api_key: str,
-        model: str = "agnes-video-v2.0",
+        model: str = "agnes-video-2.5-flash",
         default_duration: int = 5,
         max_retries: int = 5,
         retry_base_delay: float = 30.0,
@@ -64,68 +54,47 @@ class AgnesVideoAPI:
             "Content-Type": "application/json",
         }
 
-    async def _resolve_image_ref(self, ref: str, target_width: Optional[int] = None, target_height: Optional[int] = None) -> str:
+    async def _resolve_image_ref(self, ref: str) -> str:
+        """Ensure reference image is a publicly accessible URL (Cloudinary). Strictly no base64."""
+        if not ref:
+            return ""
         if ref.startswith(("http://", "https://")):
             return ref
-        if ref.startswith("data:"):
-            return ref.split(",", 1)[1] if "," in ref else ref
-        if os.path.exists(ref):
-            from utils.image import optimize_image_to_b64
-            # Agnes Video API expects raw base64 without data URIs
-            return await asyncio.to_thread(
-                optimize_image_to_b64, ref, 
-                max_size=(2048, 2048), 
-                include_prefix=False,
-                target_width=target_width,
-                target_height=target_height
-            )
-        return ref
-
-    # API frame limits by resolution tier (from Agnes API error messages)
-    _FRAME_LIMITS = {
-        "1080p": 169,
-        "720p": 409,
-        "480p": 961,
-    }
+        raise ValueError(
+            f"Agnes video generation strictly requires a public HTTP/HTTPS (Cloudinary) URL, got local path or invalid reference: {ref[:60]}"
+        )
 
     @staticmethod
-    def _get_max_frames(width: int, height: int) -> int:
-        """Get the maximum allowed num_frames for the given resolution."""
-        pixels = width * height
-        if pixels > 1280 * 720:
-            return 169   # 1080p tier
-        elif pixels > 854 * 480:
-            return 409   # 720p tier
+    def _derive_aspect_ratio_and_size(width: int, height: int, model: str) -> tuple[str, str]:
+        """Derive aspect ratio and size tier for Agnes Video 2.5 models."""
+        ratio = (width / height) if height > 0 else 1.0
+        if ratio >= 1.4:
+            aspect_ratio = "16:9"
+        elif ratio <= 0.7:
+            aspect_ratio = "9:16"
+        elif 0.9 <= ratio <= 1.1:
+            aspect_ratio = "1:1"
+        elif ratio > 1.1:
+            aspect_ratio = "4:3"
         else:
-            return 961   # 480p tier
+            aspect_ratio = "3:4"
 
-    def _get_frame_config(self, duration: Optional[int] = None,
-                          width: int = 1152, height: int = 768) -> tuple:
-        d = duration or self.default_duration
-        max_nf = self._get_max_frames(width, height)
-        if d in DURATION_PRESETS:
-            nf, fr = DURATION_PRESETS[d]
-            if nf <= max_nf:
-                return nf, fr
-            # preset exceeds limit for this resolution, cap it
-            logger.warning(
-                f"[AgnesVideo] Duration preset {d}s has {nf} frames, "
-                f"exceeds {max_nf} for {width}x{height}. Capping."
-            )
-            return max_nf, fr
-        best = None
-        for nf in range(9, min(410, max_nf + 1), 8):
-            fr = round(nf / d)
-            if 1 <= fr <= 60:
-                best = (nf, fr)
-        return best or DURATION_PRESETS[5]
+        # Agnes Video 2.5 Flash is optimized for 720P
+        if "flash" in model.lower():
+            size = "720P"
+        else:
+            pixels = width * height
+            size = "1080P" if pixels >= 1280 * 720 else "720P"
+
+        return aspect_ratio, size
 
     async def _poll_task(self, video_id: str, interval: int = 15, progress_callback=None) -> dict:
         last_status = ""
         poll_count = 0
+        poll_url = f"{API_ROOT}/agnesapi?video_id={video_id}&model_name={self.model}"
         curl_cmd = (
             f'curl -s -H "Authorization: Bearer $AGNES_API_KEY" '
-            f'"{API_ROOT}/agnesapi?video_id={video_id}"'
+            f'"{poll_url}"'
         )
         while True:
             if self.shutdown_event and self.shutdown_event.is_set():
@@ -135,7 +104,7 @@ class AgnesVideoAPI:
                     logger.info(f"[AgnesVideo] Polling video {video_id[:16]}... (poll #{poll_count + 1})")
                 resp = await asyncio.to_thread(
                     requests.get,
-                    f"{API_ROOT}/agnesapi?video_id={video_id}",
+                    poll_url,
                     headers=self.headers,
                     timeout=15,
                 )
@@ -168,12 +137,11 @@ class AgnesVideoAPI:
             return await self._submit_with_retry_inner(payload, mode_desc)
 
     async def _submit_with_retry_inner(self, payload: dict, mode_desc: str) -> str:
-        frame_reductions_left = 2  # allow up to 2 frame-count reductions on 400
         for attempt in range(self.max_retries):
             if self.shutdown_event and self.shutdown_event.is_set():
                 raise RuntimeError("Video generation cancelled by user")
             try:
-                logger.info(f"[AgnesVideo] Submitting {mode_desc} (attempt {attempt + 1}/{self.max_retries})...")
+                logger.info(f"[AgnesVideo] Submitting {mode_desc} to {self.model} (attempt {attempt + 1}/{self.max_retries})...")
                 resp = await asyncio.to_thread(
                     requests.post,
                     f"{BASE_URL}/videos",
@@ -188,38 +156,28 @@ class AgnesVideoAPI:
                     if video_id:
                         return video_id
 
+                error_text = resp.text[:1000]
+
                 if resp.status_code == 429:
                     delay = self.retry_base_delay * (attempt + 1)
                     logger.warning(
-                        f"[AgnesVideo] 429 rate limit on {mode_desc}, "
+                        f"[AgnesVideo] 429 rate limit on {mode_desc}: {error_text}, "
                         f"retry {attempt + 1}/{self.max_retries} in {delay:.0f}s..."
                     )
                     await asyncio.sleep(delay)
                     continue
 
                 if resp.status_code >= 500:
+                    if "model_not_found" in error_text:
+                        logger.error(f"[AgnesVideo] Fatal 503 model_not_found: {error_text}")
+                        raise RuntimeError(f"Agnes video model error: {error_text}")
+
                     delay = self.retry_base_delay * (attempt + 1)
                     logger.warning(
-                        f"[AgnesVideo] {resp.status_code} server error on {mode_desc}, "
+                        f"[AgnesVideo] {resp.status_code} server error on {mode_desc}: {error_text}, "
                         f"retry {attempt + 1}/{self.max_retries} in {delay:.0f}s..."
                     )
                     await asyncio.sleep(delay)
-                    continue
-
-                # HTTP 400 with num_frames exceeded → reduce frames and retry
-                error_text = resp.text[:500]
-                if (resp.status_code == 400
-                        and "num_frames" in error_text
-                        and frame_reductions_left > 0):
-                    old_nf = payload.get("num_frames", 0)
-                    new_nf = max(int(old_nf * 0.7), 49)
-                    logger.warning(
-                        f"[AgnesVideo] 400 num_frames error ({old_nf} frames), "
-                        f"reducing to {new_nf} and retrying "
-                        f"({frame_reductions_left} reductions left)..."
-                    )
-                    payload["num_frames"] = new_nf
-                    frame_reductions_left -= 1
                     continue
 
                 logger.error(f"[AgnesVideo] HTTP {resp.status_code}: {error_text}")
@@ -273,15 +231,21 @@ class AgnesVideoAPI:
         negative_prompt: Optional[str] = None,
         **kwargs,
     ) -> str:
-        num_frames, frame_rate = self._get_frame_config(duration, width, height)
+        aspect_ratio, size = self._derive_aspect_ratio_and_size(width, height, self.model)
+        dur_sec = str(duration or self.default_duration)
+
+        resolved_refs = []
+        for p in reference_image_paths:
+            if p:
+                resolved_refs.append(await self._resolve_image_ref(p))
+        n_refs = len(resolved_refs)
 
         payload: dict = {
             "model": self.model,
             "prompt": prompt,
-            "width": width,
-            "height": height,
-            "num_frames": num_frames,
-            "frame_rate": frame_rate,
+            "seconds": dur_sec,
+            "size": size,
+            "aspect_ratio": aspect_ratio,
         }
 
         if seed is not None:
@@ -289,26 +253,20 @@ class AgnesVideoAPI:
         if negative_prompt:
             payload["negative_prompt"] = negative_prompt
 
-        resolved_refs = []
-        for p in reference_image_paths:
-            resolved_refs.append(await self._resolve_image_ref(p, target_width=width, target_height=height))
-        n_refs = len(resolved_refs)
-
         if n_refs == 0:
+            payload["mode"] = "text"
             mode_desc = "text-to-video"
         elif n_refs == 1:
-            payload["image"] = resolved_refs[0]
-            payload["mode"] = "ti2vid"
-            mode_desc = "image-to-video"
+            payload["mode"] = "keyframe"
+            payload["first_frame"] = resolved_refs[0]
+            mode_desc = "image-to-video (keyframe)"
         else:
-            payload["extra_body"] = {
-                "image": resolved_refs,
-                "mode": "keyframes",
-            }
+            payload["mode"] = "keyframe"
+            payload["first_frame"] = resolved_refs[0]
+            payload["last_frame"] = resolved_refs[1]
             mode_desc = f"keyframes ({n_refs} frames)"
 
-        logger.info(f"[AgnesVideo] {mode_desc}: {prompt[:80]}...")
-
+        logger.info(f"[AgnesVideo] {mode_desc} (model={self.model}): {prompt[:80]}...")
         video_id = await self._submit_with_retry(payload, mode_desc)
         logger.info(f"[AgnesVideo] Video submitted: {video_id[:20]}...")
         return video_id

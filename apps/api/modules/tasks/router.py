@@ -56,14 +56,28 @@ video_router = APIRouter(prefix="/api/v1/video")
 ws_router = APIRouter(prefix="/api/v1/ws")
 
 # Helper functions
-async def check_daily_limit(db: AsyncSession, user: User):
-    from modules.tasks.crud import count_tasks_today
-    tasks_count = await count_tasks_today(db, user.id)
-    if tasks_count >= user.daily_task_limit:
-        raise HTTPException(
-            status_code=429,
-            detail="Today's generation limit hit."
-        )
+def _hd_dimensions_for_quality(quality: str, width: int, height: int) -> tuple[int, int]:
+    """Ensure Pro HD video tiers pass pixel counts >= 1280x720 to AgnesVideoAPI."""
+    if quality not in ("1080p", "1K", "2K"):
+        return width, height
+    if width * height >= 1280 * 720:
+        return width, height
+    if width > height:
+        return (2560, 1440) if quality == "2K" else (1920, 1080)
+    if height > width:
+        return (1440, 2560) if quality == "2K" else (1080, 1920)
+    return (1440, 1440) if quality in ("1K", "2K") else (1080, 1080)
+
+
+async def _fail_and_refund_task(db: AsyncSession, task_id: str, reason: str) -> None:
+    from modules.tasks.crud import get_task_by_internal_id, update_task
+    from modules.tasks.schemas import TaskUpdate
+    from modules.billing.service import refund_task_credits
+
+    db_task = await get_task_by_internal_id(db, task_id)
+    if db_task:
+        await update_task(db, db_task, TaskUpdate(status="failed", error_message=reason[:500]))
+    await refund_task_credits(db, task_id, reason=reason, actor="system")
 
 
 def _parse_bg_color(raw: str) -> tuple | None:
@@ -138,6 +152,7 @@ def _create_pipeline_for_type(
     api_key: str,
     task_id: str,
     dir_name: str,
+    video_model: Optional[str] = None,
 ) -> BasePipeline:
     """Create pipeline instance based on task type."""
     if task_type == TaskType.SIMPLE:
@@ -145,6 +160,7 @@ def _create_pipeline_for_type(
             api_key=api_key,
             task_id=task_id,
             dir_name=dir_name,
+            video_model=video_model or "agnes-video-2.5-flash",
             shutdown_event=shutdown_event,
         )
     elif task_type == TaskType.MANUSCRIPT:
@@ -160,6 +176,7 @@ def _create_pipeline_for_type(
             api_key=api_key,
             task_id=task_id,
             dir_name=dir_name,
+            video_model=video_model or "agnes-video-2.5-flash",
             shutdown_event=shutdown_event,
         )
 
@@ -183,7 +200,6 @@ async def _run_pipeline(pipeline: BasePipeline, state: BaseTaskState):
         logger.info(f"[Pipeline] Starting run for task {pipeline.task_id}, type={state.task_type}")
 
         # Upload input images to Cloudinary in the background with AI moderation
-        import cloudinary
         if cloudinary.config().cloud_name:
             async def _upload_input(filepath: str, upload_name: str, state_field: str):
                 if filepath and os.path.exists(filepath):
@@ -270,8 +286,10 @@ async def _run_pipeline(pipeline: BasePipeline, state: BaseTaskState):
                 db_task = await get_task_by_internal_id(db, pipeline.task_id)
                 if db_task:
                     await update_task(db, db_task, TaskUpdate(status="failed", error_message=str(e)))
+                from modules.billing.service import refund_task_credits
+                await refund_task_credits(db, pipeline.task_id, reason=str(e), actor="system")
         except Exception as db_err:
-            logger.warning(f"[Pipeline] Failed to set task status to failed in DB: {db_err}")
+            logger.warning(f"[Pipeline] Failed to set task status to failed or refund in DB: {db_err}")
     finally:
         if pipeline.task_id in active_pipelines:
             del active_pipelines[pipeline.task_id]
@@ -435,6 +453,8 @@ async def create_image_task(
     prompt: str = Form(...),
     size: str = Form("1024x1024"),
     resolution: Optional[str] = Form(None),
+    aspect_ratio: Optional[str] = Form(None),
+    image_model: Optional[str] = Form(None),
     reference_image: UploadFile = File(None),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
@@ -443,29 +463,56 @@ async def create_image_task(
     # 1. Validate prompt for NSFW / prohibited content
     validate_prompt_safety(prompt, "Prompt")
 
-    await check_daily_limit(db, current_user)
     if resolution:
         size = resolution
     api_key = get_api_key()
     if not api_key:
         raise HTTPException(status_code=400, detail="Please configure API Key first")
 
+    from modules.billing.pricing import resolve_image_spec
+    from modules.billing.service import reserve_generation_quota
+
+    spec, denial = resolve_image_spec(image_model, size)
+    if denial:
+        raise HTTPException(status_code=400, detail=denial)
+
+    image_model_val = spec.model
+    task_id = uuid.uuid4().hex[:12]
+
     ref_paths = []
     if reference_image and reference_image.filename:
+        img_bytes = await reference_image.read()
+        if len(img_bytes) > 15 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Reference image must be 15 MB or smaller.")
         upload_path = os.path.join(UPLOAD_DIR, f"tmp_img_{uuid.uuid4().hex[:8]}_{reference_image.filename}")
         with open(upload_path, "wb") as f:
-            f.write(await reference_image.read())
+            f.write(img_bytes)
         ref_paths.append(upload_path)
 
-    from modules.tasks.crud import create_task, update_task
+    from modules.tasks.crud import update_task
     from modules.tasks.schemas import TaskUpdate
-    
-    task_id = uuid.uuid4().hex[:12]
-    
+
+    # Reserve quota / credits atomically BEFORE hitting moderation or external Agnes API
+    db_task = await reserve_generation_quota(
+        db=db,
+        user_id=current_user.id,
+        spec=spec,
+        task_id=task_id,
+        task_type="image",
+        prompt=prompt,
+        duration_seconds=0,
+        parameters={
+            "image_model": image_model_val,
+            "size": size,
+            "aspect_ratio": aspect_ratio,
+            "quality_tier": spec.quality,
+        },
+        initial_status="running",
+    )
+
     # 2. Moderate and upload reference image if present
     ref_url = ""
     if ref_paths:
-        import cloudinary
         if cloudinary.config().cloud_name:
             try:
                 response = await asyncio.to_thread(
@@ -475,38 +522,30 @@ async def create_image_task(
                     public_id="reference_image"
                 )
                 ref_url = response.get("secure_url", "")
-            except HTTPException:
-                # Clean up local file if moderation fails
+                if ref_url:
+                    db_task.first_img_url = ref_url
+                    await db.commit()
+            except HTTPException as he:
                 if os.path.exists(ref_paths[0]):
                     os.remove(ref_paths[0])
+                await _fail_and_refund_task(db, task_id, str(he.detail))
                 raise
             except Exception as e:
                 logger.error(f"[Cloudinary] Failed to upload image gen reference: {e}")
 
-    # Save to database immediately
-    db_task = await create_task(
-        db=db,
-        task_id=task_id,
-        task_type="image",
-        prompt=prompt,
-        duration_seconds=0,
-        user_id=current_user.id,
-        first_img_url=ref_url or None
-    )
-
     from core.api.agnes_image import AgnesImageAPI
-    image_api = AgnesImageAPI(api_key=api_key)
+    image_api = AgnesImageAPI(api_key=api_key, model=image_model_val)
     
     try:
         output = await image_api.generate_single_image(
             prompt=prompt,
             reference_image_paths=ref_paths,
-            size=size
+            size=size,
+            ratio=aspect_ratio,
         )
         
         # Upload generated image to Cloudinary for permanent storage
         cloudinary_url = ""
-        import cloudinary
         if cloudinary.config().cloud_name:
             try:
                 logger.info(f"[Cloudinary] Uploading generated image for task {task_id}...")
@@ -537,9 +576,11 @@ async def create_image_task(
         final_url = cloudinary_url or (output.data if output.fmt == "url" else None)
         final_b64 = None if cloudinary_url else (output.data if output.fmt == "b64" else None)
         
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"[ImageGen] Failed: {e}")
-        await update_task(db, db_task, TaskUpdate(status="failed"))
+        await _fail_and_refund_task(db, task_id, str(e))
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         if ref_paths and os.path.exists(ref_paths[0]):
@@ -564,10 +605,12 @@ async def create_simple_task(
     video_width: int = Form(768),
     video_height: int = Form(1152),
     resolution: Optional[str] = Form(None),
+    video_quality: Optional[str] = Form(None),
     seed: Optional[int] = Form(None),
     negative_prompt: Optional[str] = Form(None),
     reference_image: UploadFile = File(None),
     end_frame_image: UploadFile = File(None),
+    video_model: Optional[str] = Form(None),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
@@ -576,7 +619,6 @@ async def create_simple_task(
     validate_prompt_safety(prompt, "Prompt")
     validate_prompt_safety(negative_prompt, "Negative prompt")
 
-    await check_daily_limit(db, current_user)
     if resolution and "x" in resolution:
         try:
             w_str, h_str = resolution.split("x", 1)
@@ -588,8 +630,42 @@ async def create_simple_task(
     if not api_key:
         raise HTTPException(status_code=400, detail="Please configure API Key first")
 
+    from modules.billing.pricing import resolve_video_spec
+    from modules.billing.service import reserve_generation_quota
+
+    spec, denial = resolve_video_spec(
+        requested_model=video_model,
+        video_quality=video_quality,
+        width=video_width,
+        height=video_height,
+        duration=duration,
+        pipeline_type="simple",
+    )
+    if denial:
+        raise HTTPException(status_code=400, detail=denial)
+
+    video_model_val = spec.model
+    video_width, video_height = _hd_dimensions_for_quality(spec.quality, video_width, video_height)
+
     task_id = uuid.uuid4().hex[:12]
     dir_name = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{task_id}"
+
+    # Reserve quota / credits atomically BEFORE uploading media or running Agnes pipeline
+    db_task = await reserve_generation_quota(
+        db=db,
+        user_id=current_user.id,
+        spec=spec,
+        task_id=task_id,
+        task_type="simple",
+        prompt=prompt,
+        duration_seconds=duration,
+        parameters={
+            "video_model": video_model_val,
+            "mode": mode,
+            "video_quality": spec.quality,
+        },
+        initial_status="pending",
+    )
 
     # Map mode
     video_mode = VideoMode.T2V
@@ -597,6 +673,81 @@ async def create_simple_task(
         video_mode = VideoMode.I2V if mode == "i2v" else VideoMode.TI2VID
     elif mode == "keyframes":
         video_mode = VideoMode.KEYFRAMES
+
+    # Upload & moderate reference image directly to Cloudinary (Strictly Cloudinary URLs, zero base64)
+    ref_url = ""
+    if reference_image and reference_image.filename:
+        ref_local_path = os.path.join(UPLOAD_DIR, f"{task_id}_ref_{reference_image.filename}")
+        ref_bytes = await reference_image.read()
+        if len(ref_bytes) > 15 * 1024 * 1024:
+            await _fail_and_refund_task(db, task_id, "Reference image exceeds 15 MB limit.")
+            raise HTTPException(status_code=413, detail="Reference image must be 15 MB or smaller.")
+        with open(ref_local_path, "wb") as f:
+            f.write(ref_bytes)
+        try:
+            c_res = await asyncio.to_thread(
+                upload_and_moderate_image,
+                ref_local_path,
+                folder=f"agnes_video_tool/{task_id}",
+                public_id="reference_image"
+            )
+            ref_url = c_res.get("secure_url", "")
+            if not ref_url:
+                raise HTTPException(status_code=500, detail="Failed to obtain Cloudinary URL for reference image")
+            logger.info(f"[Cloudinary] Reference image uploaded: {ref_url}")
+        except HTTPException as he:
+            await _fail_and_refund_task(db, task_id, str(he.detail))
+            raise
+        except Exception as e:
+            logger.error(f"[Cloudinary] Failed to upload reference image: {e}")
+            await _fail_and_refund_task(db, task_id, f"Failed to upload reference image: {e}")
+            raise HTTPException(status_code=500, detail=f"Failed to upload reference image: {e}")
+        finally:
+            if os.path.exists(ref_local_path):
+                try:
+                    os.remove(ref_local_path)
+                except Exception:
+                    pass
+
+    # Upload & moderate end frame image directly to Cloudinary (keyframes mode)
+    end_url = ""
+    if end_frame_image and end_frame_image.filename:
+        end_local_path = os.path.join(UPLOAD_DIR, f"{task_id}_end_{end_frame_image.filename}")
+        end_bytes = await end_frame_image.read()
+        if len(end_bytes) > 15 * 1024 * 1024:
+            await _fail_and_refund_task(db, task_id, "End frame image exceeds 15 MB limit.")
+            raise HTTPException(status_code=413, detail="End frame image must be 15 MB or smaller.")
+        with open(end_local_path, "wb") as f:
+            f.write(end_bytes)
+        try:
+            c_res = await asyncio.to_thread(
+                upload_and_moderate_image,
+                end_local_path,
+                folder=f"agnes_video_tool/{task_id}",
+                public_id="end_frame_image"
+            )
+            end_url = c_res.get("secure_url", "")
+            if not end_url:
+                raise HTTPException(status_code=500, detail="Failed to obtain Cloudinary URL for end frame image")
+            logger.info(f"[Cloudinary] End frame image uploaded: {end_url}")
+        except HTTPException as he:
+            await _fail_and_refund_task(db, task_id, str(he.detail))
+            raise
+        except Exception as e:
+            logger.error(f"[Cloudinary] Failed to upload end frame image: {e}")
+            await _fail_and_refund_task(db, task_id, f"Failed to upload end frame image: {e}")
+            raise HTTPException(status_code=500, detail=f"Failed to upload end frame image: {e}")
+        finally:
+            if os.path.exists(end_local_path):
+                try:
+                    os.remove(end_local_path)
+                except Exception:
+                    pass
+
+    if ref_url or end_url:
+        db_task.first_img_url = ref_url or None
+        db_task.second_img_url = end_url or None
+        await db.commit()
 
     state = SimpleVideoTask(
         task_id=task_id,
@@ -608,44 +759,23 @@ async def create_simple_task(
         video_height=video_height,
         seed=seed,
         negative_prompt=negative_prompt,
+        reference_image=ref_url,
+        end_frame_image=end_url,
+        reference_cloudinary_url=ref_url,
+        end_frame_cloudinary_url=end_url,
+        video_model=video_model_val,
     )
 
-    # Handle reference image upload
-    if reference_image and reference_image.filename:
-        upload_path = os.path.join(UPLOAD_DIR, f"{task_id}_ref_{reference_image.filename}")
-        with open(upload_path, "wb") as f:
-            f.write(await reference_image.read())
-        state.reference_image = upload_path
-
-    # Handle end frame image upload (keyframes mode)
-    if end_frame_image and end_frame_image.filename:
-        upload_path = os.path.join(UPLOAD_DIR, f"{task_id}_end_{end_frame_image.filename}")
-        with open(upload_path, "wb") as f:
-            f.write(await end_frame_image.read())
-        state.end_frame_image = upload_path
-
-    # Save to database
-    from modules.tasks.crud import create_task
-    await create_task(
-        db=db,
-        task_id=task_id,
-        task_type="simple",
-        prompt=prompt,
-        duration_seconds=duration,
-        first_img_url=state.reference_image,
-        second_img_url=state.end_frame_image,
-        user_id=current_user.id
-    )
-
-    pipeline = _create_pipeline_for_type(TaskType.SIMPLE, api_key, task_id, dir_name)
+    pipeline = _create_pipeline_for_type(TaskType.SIMPLE, api_key, task_id, dir_name, video_model=video_model_val)
     active_pipelines[task_id] = pipeline
 
     if task_id in active_connections:
         pipeline.progress_callback = _make_progress_callback(task_id)
 
     asyncio.create_task(_run_pipeline(pipeline, state))
-    logger.info(f"[Simple] Task created: {task_id}, mode={mode}, duration={duration}s")
+    logger.info(f"[Simple] Task created: {task_id}, model={video_model_val}, quality={spec.quality}, mode={mode}, duration={duration}s")
     return {"ok": True, "task_id": task_id, "dir_name": dir_name}
+
 
 
 @router.post("/creative")
@@ -681,7 +811,6 @@ async def create_creative_task(
     validate_prompt_safety(idea, "Idea / Prompt")
     validate_prompt_safety(user_requirement, "User Requirements")
 
-    await check_daily_limit(db, current_user)
     api_key = get_api_key()
     if not api_key:
         raise HTTPException(status_code=400, detail="Please configure API Key first")
@@ -692,6 +821,20 @@ async def create_creative_task(
 
     # Parse duration
     parsed_duration = _parse_duration(user_requirement)
+
+    from modules.billing.pricing import resolve_video_spec
+    from modules.billing.service import reserve_generation_quota
+
+    spec, denial = resolve_video_spec(
+        requested_model=None,
+        video_quality=None,
+        width=video_width,
+        height=video_height,
+        duration=parsed_duration,
+        pipeline_type="creative",
+    )
+    if denial:
+        raise HTTPException(status_code=400, detail=denial)
 
     # Build audio configuration
     subtitle_style = SubtitleStyle(
@@ -734,16 +877,17 @@ async def create_creative_task(
             f.write(await reference_image.read())
         state.reference_image = upload_path
 
-    # Save to database
-    from modules.tasks.crud import create_task
-    await create_task(
+    # Reserve quota / credits and save to database
+    await reserve_generation_quota(
         db=db,
+        user_id=current_user.id,
+        spec=spec,
         task_id=task_id,
         task_type="creative",
         prompt=idea,
         duration_seconds=parsed_duration,
         first_img_url=state.reference_image,
-        user_id=current_user.id
+        initial_status="pending",
     )
 
     pipeline = _create_pipeline_for_type(TaskType.CREATIVE, api_key, task_id, dir_name)
@@ -781,13 +925,26 @@ async def create_manuscript_task(
     # Validate manuscript title / prompt for NSFW / prohibited content
     validate_prompt_safety(creative_name, "Title / Prompt")
 
-    await check_daily_limit(db, current_user)
     api_key = get_api_key()
     if not api_key:
         raise HTTPException(status_code=400, detail="Please configure API Key first")
 
     if not manuscript_text.strip():
         raise HTTPException(status_code=400, detail="Manuscript content cannot be empty")
+
+    from modules.billing.pricing import resolve_video_spec
+    from modules.billing.service import reserve_generation_quota
+
+    spec, denial = resolve_video_spec(
+        requested_model=None,
+        video_quality=None,
+        width=video_width,
+        height=video_height,
+        duration=video_duration,
+        pipeline_type="manuscript",
+    )
+    if denial:
+        raise HTTPException(status_code=400, detail=denial)
 
     task_id = uuid.uuid4().hex[:12]
     name = creative_name.strip() if creative_name else f"manuscript_{task_id}"
@@ -820,15 +977,16 @@ async def create_manuscript_task(
         audio_config=audio_config,
     )
 
-    # Save to database
-    from modules.tasks.crud import create_task
-    await create_task(
+    # Reserve quota / credits and save to database
+    await reserve_generation_quota(
         db=db,
+        user_id=current_user.id,
+        spec=spec,
         task_id=task_id,
         task_type="manuscript",
         prompt=manuscript_text,
         duration_seconds=video_duration,
-        user_id=current_user.id
+        initial_status="pending",
     )
 
     pipeline = _create_pipeline_for_type(TaskType.MANUSCRIPT, api_key, task_id, dir_name)
@@ -901,6 +1059,9 @@ async def resume_task(
     db_task = await get_task_by_internal_id(db, task_id)
     if not db_task or db_task.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized to resume this task")
+
+    if db_task.status == "failed":
+        raise HTTPException(status_code=400, detail="Failed tasks were refunded. Please start a new generation.")
 
     api_key = get_api_key()
     if not api_key:

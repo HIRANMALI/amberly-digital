@@ -18,7 +18,10 @@ async def get_user_by_google_id(db: AsyncSession, google_id: str) -> User | None
     return result.scalars().first()
 
 async def upsert_user(db: AsyncSession, google_id: str, email: str, name: str | None, avatar_url: str | None) -> User:
-    """Creates a new user or updates the last_login_at timestamp if they already exist."""
+    """Creates a new user (with 30 signup bonus credits) or updates last_login_at."""
+    from modules.billing.models import CreditTransaction
+    from modules.billing.pricing import SIGNUP_BONUS_CREDITS
+
     user = await get_user_by_google_id(db, google_id)
     if user:
         user.last_login_at = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -31,9 +34,22 @@ async def upsert_user(db: AsyncSession, google_id: str, email: str, name: str | 
             google_id=google_id,
             email=email,
             name=name,
-            avatar_url=avatar_url
+            avatar_url=avatar_url,
+            credits=SIGNUP_BONUS_CREDITS,
         )
         db.add(user)
+        await db.flush()
+        db.add(
+            CreditTransaction(
+                user_id=user.id,
+                delta=SIGNUP_BONUS_CREDITS,
+                balance_after=SIGNUP_BONUS_CREDITS,
+                reason="signup_bonus",
+                actor="system",
+                note="Welcome bonus on account creation",
+                idempotency_key=f"signup:{user.id}",
+            )
+        )
     
     await db.commit()
     await db.refresh(user)
