@@ -12,38 +12,23 @@ import { generateFAQSchema } from "@/lib/seo-data";
 
 const jsonLd = {
   "@context": "https://schema.org",
-  "@type": "LocalBusiness",
+  "@type": "Organization",
   name: "Amberly Digital",
-  image: "https://amberlydigital.com/og-image.png",
-  "@id": "https://amberlydigital.com/#localbusiness",
+  "@id": "https://amberlydigital.com/#organization",
   url: "https://amberlydigital.com",
-  telephone: "1300 AMBERLY",
+  logo: "https://amberlydigital.com/amberly-digital-logo-icon.svg",
+  image: "https://amberlydigital.com/og-image.png",
+  email: "hello@amberlydigital.com",
   address: {
     "@type": "PostalAddress",
-    streetAddress: "Level 3, 100 George Street",
-    addressLocality: "Sydney",
-    addressRegion: "NSW",
-    postalCode: "2000",
-    addressCountry: "US",
+    addressCountry: "IN",
   },
-  geo: {
-    "@type": "GeoCoordinates",
-    latitude: -33.8688,
-    longitude: 151.2093,
-  },
-  openingHoursSpecification: {
-    "@type": "OpeningHoursSpecification",
-    dayOfWeek: [
-      "Monday",
-      "Tuesday",
-      "Wednesday",
-      "Thursday",
-      "Friday",
-      "Saturday",
-      "Sunday",
-    ],
-    opens: "00:00",
-    closes: "23:59",
+  areaServed: ["US", "AU", "Worldwide"],
+  contactPoint: {
+    "@type": "ContactPoint",
+    contactType: "customer support",
+    email: "hello@amberlydigital.com",
+    availableLanguage: ["English"],
   },
   sameAs: [
     "https://www.facebook.com/amberlydigital",
@@ -127,7 +112,7 @@ const capabilities = [
 ---
 
 <BaseLayout>
-  <!-- Schema.org LocalBusiness JSON-LD Dynamic Injection -->
+  <!-- Schema.org Organization JSON-LD Dynamic Injection -->
   <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
   <script type="application/ld+json" set:html={JSON.stringify(faqSchemaJson)} />
 

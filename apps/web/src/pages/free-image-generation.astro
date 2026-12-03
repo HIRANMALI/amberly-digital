@@ -4,13 +4,92 @@ export const prerender = true;
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import Navbar from "@/components/Navbar.astro";
 import { Footer } from "@/components/Footer";
-import { Image, Sparkles, UserPlus, ShieldCheck, Flame } from "lucide-react";
+import { generateFAQSchema } from "@/lib/seo-data";
+import { Image, Sparkles, UserPlus, ShieldCheck, Flame, CheckCircle2, ArrowRight } from "lucide-react";
+
+const title = "Free AI Image Generator (30 Free Credits, Commercial Use) | Amberly Digital";
+const description =
+  "Generate high-fidelity AI images and edit photos online with Amber 2.0, 2.1, and 2.5 Flash. Get 30 free credits on sign up with full commercial usage rights.";
+
+const faqs = [
+  {
+    q: "How many free AI images can I generate on sign up?",
+    a: "Every new account receives 30 free credits on Google Sign-In. Depending on the model you choose, 30 credits covers up to 7 images on Amber 2.0 Flash (4 credits/image), 5 images on Amber 2.1 Flash (6 credits/image), or 3 images on Amber 2.5 Flash (10 credits/image).",
+  },
+  {
+    q: "Which AI image models are available?",
+    a: "All users get unlocked access to Amber 2.0 Flash (fast generation & photo editing), Amber 2.1 Flash (enhanced detail), and Amber 2.5 Flash (next-generation photorealism and complex compositions).",
+  },
+  {
+    q: "Do I get full commercial usage rights?",
+    a: "Yes. Images you generate are yours to use across marketing campaigns, websites, social media ads, and commercial deliverables.",
+  },
+  {
+    q: "What aspect ratios and dimensions are supported?",
+    a: "You can generate images in Landscape (1024x576), Portrait (576x1024), and Square (1024x1024) formats.",
+  },
+  {
+    q: "Can I animate my generated images into AI videos?",
+    a: "Yes. You can take any image you create in Amber AI Studio and pass it directly into Amber 2.5 Image-to-Video to produce a watermark-free MP4 clip.",
+  },
+];
+
+const faqSchema = generateFAQSchema(faqs);
+
+const softwareSchema = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "Amber AI Image Generator",
+  url: "https://amberlydigital.com/free-image-generation",
+  applicationCategory: "DesignApplication",
+  operatingSystem: "Web",
+  description,
+  featureList: [
+    "Amber 2.0, 2.1, and 2.5 Flash image models",
+    "Text-to-image and photo editing",
+    "Landscape, Portrait, and Square aspect ratios",
+    "Full commercial usage rights",
+    "30 free credits on sign up",
+  ],
+  offers: {
+    "@type": "Offer",
+    price: "0.00",
+    priceCurrency: "USD",
+    description: "30 free credits on sign up; Amber Pro available at $15/month for 1,000 credits.",
+  },
+  publisher: {
+    "@type": "Organization",
+    name: "Amberly Digital",
+    url: "https://amberlydigital.com",
+  },
+};
+
+const samplePrompts = [
+  {
+    style: "Product Photography · Square",
+    title: "Luxury Watch Editorial Shot",
+    prompt: "Editorial luxury watch product shot on warm travertine stone, golden hour rim light, crisp macro reflections.",
+    bestFor: "E-commerce hero banners & product cards",
+  },
+  {
+    style: "Brand Visual · Portrait",
+    title: "Minimalist Skincare Campaign",
+    prompt: "Minimalist skincare bottle surrounded by amber glass reflections and soft morning sunlight on linen.",
+    bestFor: "Instagram Stories, Reels covers & Pinterest",
+  },
+  {
+    style: "Commercial Concept · Landscape",
+    title: "Futuristic Studio Sneaker",
+    prompt: "Cinematic futuristic sneaker floating in warm amber mist, 8k studio photography with dramatic key lighting.",
+    bestFor: "Landing page hero art & paid social ads",
+  },
+];
 ---
 
-<BaseLayout
-  title="Free AI Image Generation Tool | Amberly Digital"
-  description="Generate stunning high-fidelity images using our free AI Image Generation tool. Create a free account to get 30 free credits on sign up."
->
+<BaseLayout title={title} description={description}>
+  <script type="application/ld+json" set:html={JSON.stringify(softwareSchema)} />
+  <script type="application/ld+json" set:html={JSON.stringify(faqSchema)} />
+
   <Navbar />
 
   <main class="flex-col bg-[#FAF9F5] min-h-screen">
@@ -20,18 +99,23 @@ import { Image, Sparkles, UserPlus, ShieldCheck, Flame } from "lucide-react";
       <div class="max-w-4xl mx-auto px-6 text-center space-y-6 relative">
         <div class="inline-flex items-center gap-2 bg-amber-500/10 border border-amber-500/30 p-2 text-amber-400 font-mono font-black text-[10px] uppercase tracking-wider">
           <Sparkles className="w-4 h-4 text-amber-500 animate-pulse" />
-          <span>AI-Powered Design</span>
+          <span>Amber Flash Image Studio</span>
         </div>
 
         <h1 class="text-4xl sm:text-6xl font-black font-display uppercase tracking-tight leading-none">
-          Free AI <span class="text-amber-500">Image Generation</span>
+          Free AI <span class="text-amber-500">Image Generator</span>
         </h1>
 
         <p class="text-slate-300 text-sm sm:text-base leading-relaxed max-w-2xl mx-auto font-medium">
-          Create high-fidelity graphics, mockups, social media assets, and
-          artistic concepts in seconds. Bring your imagination to life with
-          cutting-edge AI.
+          Create high-fidelity product shots, social media graphics, mockups, and commercial illustrations in seconds with Amber 2.0, 2.1, and 2.5 Flash.
         </p>
+
+        <div class="flex flex-wrap items-center justify-center gap-2.5 text-[11px] font-mono font-bold uppercase tracking-wider text-slate-200">
+          <span class="px-3 py-1 bg-slate-800/90 border border-slate-700">Amber 2.0 / 2.1 / 2.5 Flash</span>
+          <span class="px-3 py-1 bg-slate-800/90 border border-slate-700">Full Commercial Rights</span>
+          <span class="px-3 py-1 bg-slate-800/90 border border-slate-700">Landscape · Portrait · Square</span>
+          <span class="px-3 py-1 bg-amber-500/15 border border-amber-500/40 text-amber-300">30 Free Credits</span>
+        </div>
 
         {/* Call to Action with Sign up condition */}
         <div class="pt-4 max-w-md mx-auto space-y-3">
@@ -40,10 +124,10 @@ import { Image, Sparkles, UserPlus, ShieldCheck, Flame } from "lucide-react";
             class="w-full bg-amber-500 hover:bg-[#f7ab1a] text-slate-950 font-black py-4 px-8 rounded-none text-xs tracking-widest uppercase transition-all shadow-[4px_4px_0px_0px_rgba(255,255,255,1)] hover:translate-x-[2px] hover:translate-y-[2px] flex items-center justify-center gap-2 cursor-pointer border-2 border-slate-950"
           >
             <UserPlus className="w-4 h-4" />
-            <span>Start Image Generation</span>
+            <span>Start Generating Free Images</span>
           </a>
           <span class="text-[10px] font-mono text-slate-400 block font-bold uppercase tracking-wider">
-            Sign up required (Includes 30 free credits on sign up)
+            Free Google Sign-In · 30 Credits Included · No Card Required
           </span>
         </div>
       </div>
@@ -51,113 +135,224 @@ import { Image, Sparkles, UserPlus, ShieldCheck, Flame } from "lucide-react";
 
     {/* VALUE PROPOSITIONS SECTION */}
     <section class="py-16 max-w-6xl mx-auto px-6 grid grid-cols-1 md:grid-cols-3 gap-8">
-      {/* Prop 1 */}
       <div class="bg-white border-2 border-slate-950 p-6 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] flex flex-col justify-between">
         <div class="space-y-4">
           <div class="w-12 h-12 bg-amber-500/10 border border-slate-950/20 flex items-center justify-center text-amber-600">
             <Flame className="w-6 h-6" />
           </div>
-          <h3 class="text-lg font-black font-display uppercase text-slate-950">
-            30 Free Credits
-          </h3>
+          <h2 class="text-lg font-black font-display uppercase text-slate-950">
+            30 Free Credits on Sign Up
+          </h2>
           <p class="text-slate-600 text-xs leading-relaxed font-semibold">
-            Every registered user receives 30 free credits on sign up with all
-            Amber 2.0, 2.1, and 2.5 Flash models unlocked.
+            Every registered user receives 30 free credits on sign up with Amber 2.0, 2.1, and 2.5 Flash models unlocked—no features gated behind paywalls.
           </p>
         </div>
       </div>
 
-      {/* Prop 2 */}
       <div class="bg-white border-2 border-slate-950 p-6 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] flex flex-col justify-between">
         <div class="space-y-4">
           <div class="w-12 h-12 bg-amber-500/10 border border-slate-950/20 flex items-center justify-center text-amber-600">
             <Image className="w-6 h-6" />
           </div>
-          <h3 class="text-lg font-black font-display uppercase text-slate-950">
-            Premium Styles
-          </h3>
+          <h2 class="text-lg font-black font-display uppercase text-slate-950">
+            Photorealism &amp; Design Styles
+          </h2>
           <p class="text-slate-600 text-xs leading-relaxed font-semibold">
-            Whether you need photorealistic renders, modern digital art, flat
-            design illustrations, or marketing vectors, our models support a
-            wide array of formats.
+            Generate studio product photography, digital art, flat vector illustrations, and marketing visuals in Landscape (1024x576), Portrait (576x1024), or Square (1024x1024).
           </p>
         </div>
       </div>
 
-      {/* Prop 3 */}
       <div class="bg-white border-2 border-slate-950 p-6 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] flex flex-col justify-between">
         <div class="space-y-4">
           <div class="w-12 h-12 bg-amber-500/10 border border-slate-950/20 flex items-center justify-center text-amber-600">
             <ShieldCheck className="w-6 h-6" />
           </div>
-          <h3 class="text-lg font-black font-display uppercase text-slate-950">
-            Full Usage Rights
-          </h3>
+          <h2 class="text-lg font-black font-display uppercase text-slate-950">
+            Full Commercial Usage Rights
+          </h2>
           <p class="text-slate-600 text-xs leading-relaxed font-semibold">
-            The images you generate are entirely yours to use for commercial,
-            personal, or corporate marketing campaigns. No licensing headaches.
+            The images you generate are entirely yours to use for commercial, personal, or corporate marketing campaigns with automatic refunds on failed runs.
           </p>
         </div>
       </div>
     </section>
 
-    {/* CONTENT SECTION BELOW HERO */}
-    <section class="py-12 border-t-2 border-slate-950 bg-white">
-      <div class="max-w-4xl mx-auto px-6 space-y-8">
-        <div class="space-y-4">
+    {/* MODEL COMPARISON TABLE */}
+    <section class="py-14 border-t-2 border-slate-950 bg-white">
+      <div class="max-w-5xl mx-auto px-6 space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div class="space-y-2">
+            <span class="text-[10px] font-mono font-black uppercase tracking-widest text-amber-600">
+              All Models Unlocked
+            </span>
+            <h2 class="text-2xl sm:text-3xl font-black font-display uppercase text-slate-950">
+              Amber Image Models &amp; Credit Costs
+            </h2>
+          </div>
+          <a
+            href="/pricing"
+            class="text-xs font-mono font-black uppercase tracking-wider text-slate-950 underline underline-offset-4 hover:text-amber-600"
+          >
+            View Full Pricing →
+          </a>
+        </div>
+
+        <div class="overflow-x-auto border-2 border-slate-950 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+          <table class="w-full text-left text-xs font-mono">
+            <thead class="bg-slate-950 text-white uppercase text-[11px]">
+              <tr>
+                <th class="p-3.5 border-r border-slate-800">Model</th>
+                <th class="p-3.5 border-r border-slate-800">Best For</th>
+                <th class="p-3.5 border-r border-slate-800">Credits / Image</th>
+                <th class="p-3.5">With 30 Free Credits</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y-2 divide-slate-950 font-bold text-slate-900 bg-[#FAF9F5]">
+              <tr>
+                <td class="p-3.5 border-r border-slate-200">Amber 2.0 Flash</td>
+                <td class="p-3.5 border-r border-slate-200 font-sans font-semibold text-slate-600">Fast text-to-image &amp; photo editing</td>
+                <td class="p-3.5 border-r border-slate-200 text-amber-700">4 Credits</td>
+                <td class="p-3.5 text-emerald-700">Up to 7 images</td>
+              </tr>
+              <tr>
+                <td class="p-3.5 border-r border-slate-200">Amber 2.1 Flash</td>
+                <td class="p-3.5 border-r border-slate-200 font-sans font-semibold text-slate-600">Enhanced detail for text-to-image</td>
+                <td class="p-3.5 border-r border-slate-200 text-amber-700">6 Credits</td>
+                <td class="p-3.5 text-emerald-700">Up to 5 images</td>
+              </tr>
+              <tr>
+                <td class="p-3.5 border-r border-slate-200">Amber 2.5 Flash</td>
+                <td class="p-3.5 border-r border-slate-200 font-sans font-semibold text-slate-600">Next-gen realism &amp; complex compositions</td>
+                <td class="p-3.5 border-r border-slate-200 text-amber-700">10 Credits</td>
+                <td class="p-3.5 text-emerald-700">Up to 3 images</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    {/* PROMPT EXAMPLES */}
+    <section class="py-14 border-t-2 border-slate-950 bg-[#FAF9F5]">
+      <div class="max-w-5xl mx-auto px-6 space-y-8">
+        <div class="space-y-2">
+          <span class="text-[10px] font-mono font-black uppercase tracking-widest text-amber-600">
+            Prompt Inspiration
+          </span>
           <h2 class="text-2xl sm:text-3xl font-black font-display uppercase text-slate-950">
-            Why Use Amberly Digital's AI Image Generator?
+            Sample AI Image Prompts to Get Started
           </h2>
-          <p class="text-slate-650 text-sm leading-relaxed font-semibold">
-            Amberly Digital provides state-of-the-art AI generation tools
-            configured specifically for businesses, local providers, and
-            creative creators. Traditional design resources can be slow and
-            expensive. With AI image models, you can test layout styles,
-            generate social media graphics, and mock up product ideas instantly.
+          <p class="text-slate-600 text-sm font-medium max-w-2xl">
+            Copy any prompt below into Amber AI Studio to test lighting, texture, and composition across models.
           </p>
         </div>
 
-        <div class="space-y-4 border-t border-slate-200 pt-6">
-          <h3 class="text-lg font-black font-display uppercase text-slate-950">
-            How It Works in 3 Simple Steps:
-          </h3>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 font-mono text-xs text-slate-800">
-            <div class="p-4 border border-slate-200 bg-[#FAF9F5]">
-              <span class="text-amber-600 font-bold block mb-1">
-                01 / Sign Up
-              </span>
-              Create a free account to receive 30 free studio credits instantly.
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {samplePrompts.map((item) => (
+            <div class="bg-white border-2 border-slate-950 p-5 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] flex flex-col justify-between space-y-4">
+              <div class="space-y-2.5">
+                <span class="inline-block px-2 py-0.5 bg-amber-500/15 border border-amber-500/30 text-amber-700 font-mono font-bold text-[10px] uppercase">
+                  {item.style}
+                </span>
+                <h3 class="text-base font-black font-display uppercase text-slate-950">
+                  {item.title}
+                </h3>
+                <p class="text-xs font-mono text-slate-700 bg-slate-50 border border-slate-200 p-3 leading-relaxed">
+                  "{item.prompt}"
+                </p>
+              </div>
+              <div class="text-[11px] font-semibold text-slate-600 flex items-center gap-1.5 pt-2 border-t border-slate-200">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>{item.bestFor}</span>
+              </div>
             </div>
-            <div class="p-4 border border-slate-200 bg-[#FAF9F5]">
+          ))}
+        </div>
+      </div>
+    </section>
+
+    {/* CONTENT SECTION BELOW HERO */}
+    <section class="py-14 border-t-2 border-slate-950 bg-white">
+      <div class="max-w-4xl mx-auto px-6 space-y-12">
+        <div class="space-y-4">
+          <h2 class="text-2xl sm:text-3xl font-black font-display uppercase text-slate-950">
+            How It Works in 3 Simple Steps
+          </h2>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 font-mono text-xs text-slate-800">
+            <div class="p-4 border-2 border-slate-950 bg-[#FAF9F5]">
+              <span class="text-amber-600 font-bold block mb-1">
+                01 / Sign Up Free
+              </span>
+              Create a free account with Google Sign-In to receive 30 studio credits instantly.
+            </div>
+            <div class="p-4 border-2 border-slate-950 bg-[#FAF9F5]">
               <span class="text-amber-600 font-bold block mb-1">
                 02 / Enter Prompt
               </span>
-              Describe the image you want to create (e.g. "flat vector art of a
-              designer working at a desk").
+              Pick Amber 2.0, 2.1, or 2.5 Flash, choose an aspect ratio, and describe your scene.
             </div>
-            <div class="p-4 border border-slate-200 bg-[#FAF9F5]">
+            <div class="p-4 border-2 border-slate-950 bg-[#FAF9F5]">
               <span class="text-amber-600 font-bold block mb-1">
-                03 / Download
+                03 / Download &amp; Use
               </span>
-              Render in high definition and download instantly.
+              Render in high definition, download instantly, or animate it into an AI video.
             </div>
           </div>
         </div>
 
+        {/* VISIBLE FAQ SECTION */}
+        <div class="space-y-5 border-t-2 border-slate-950 pt-10">
+          <h2 class="text-2xl sm:text-3xl font-black font-display uppercase text-slate-950">
+            Frequently Asked Questions
+          </h2>
+          <div class="space-y-3">
+            {faqs.map((faq) => (
+              <details class="group border-2 border-slate-950 bg-[#FAF9F5] p-4">
+                <summary class="font-display font-black uppercase text-sm text-slate-950 cursor-pointer list-none flex items-center justify-between gap-4">
+                  <span>{faq.q}</span>
+                  <span class="font-mono text-amber-600 text-base shrink-0 group-open:rotate-45 transition-transform">+</span>
+                </summary>
+                <p class="mt-3 text-xs sm:text-sm text-slate-700 font-medium leading-relaxed">
+                  {faq.a}
+                </p>
+              </details>
+            ))}
+          </div>
+        </div>
+
+        {/* CROSS-LINK */}
+        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 border-2 border-slate-950 bg-[#FAF9F5]">
+          <div class="space-y-1">
+            <span class="text-[10px] font-mono font-black uppercase tracking-widest text-amber-600">
+              Turn Stills Into Motion
+            </span>
+            <p class="text-sm font-black font-display uppercase text-slate-950">
+              Animate Your Images with Our Free AI Video Generator
+            </p>
+          </div>
+          <a
+            href="/free-video-generation"
+            class="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-100 border-2 border-slate-950 font-mono font-black text-xs uppercase text-slate-950 shrink-0"
+          >
+            <span>Try Video Generator</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </a>
+        </div>
+
         {/* CTA Banner */}
         <div class="border-4 border-slate-950 bg-slate-900 text-white p-8 shadow-[6px_6px_0px_0px_rgba(245,158,11,1)] text-center space-y-4">
-          <h4 class="text-xl font-black font-display uppercase">
+          <h2 class="text-xl sm:text-2xl font-black font-display uppercase">
             Ready to Start Designing?
-          </h4>
-          <p class="text-slate-300 text-xs leading-relaxed max-w-md mx-auto">
-            Get your 30 free credits right now. Registration takes less than 30
-            seconds.
+          </h2>
+          <p class="text-slate-300 text-xs sm:text-sm leading-relaxed max-w-md mx-auto">
+            Get your 30 free credits right now. Registration takes less than 30 seconds.
           </p>
           <a
             href="/ai-studio"
             class="inline-block bg-amber-500 hover:bg-[#f7ab1a] text-slate-950 font-black py-3 px-6 text-xs uppercase tracking-wider border-2 border-slate-950 transition-all cursor-pointer font-mono"
           >
-            Sign Up & Generate Images
+            Sign Up &amp; Generate Images
           </a>
         </div>
       </div>

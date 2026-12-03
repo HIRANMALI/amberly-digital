@@ -9,7 +9,7 @@ import logging
 import os
 from typing import Callable, Optional
 
-from core.api.agnes_video import AgnesVideoAPI
+from core.api.agnes_video import AgnesVideoAPI, VideoCancelledError
 from core.pipelines import BasePipeline, PipelineShutdown
 from models.task import BaseTaskState, SimpleVideoTask, StepStatus
 
@@ -28,14 +28,15 @@ class SimpleVideoPipeline(BasePipeline):
         api_key: str,
         task_id: str,
         dir_name: Optional[str] = None,
-        video_model: str = "agnes-video-2.5-flash",
+        video_model: str = "agnes-video-2.5",
         progress_callback: Optional[Callable] = None,
         shutdown_event: Optional[asyncio.Event] = None,
     ):
         super().__init__(api_key, task_id, dir_name, progress_callback, shutdown_event)
-        self.video_model = video_model or "agnes-video-2.5-flash"
+        self.video_model = video_model or "agnes-video-2.5"
         self.video_api = AgnesVideoAPI(api_key=api_key, model=self.video_model)
         self.video_api.shutdown_event = shutdown_event
+        self.video_api.stop_event = self._stop_event
 
     async def run(self, state: BaseTaskState) -> str:
         """Runs the simple video generation pipeline."""
@@ -58,10 +59,12 @@ class SimpleVideoPipeline(BasePipeline):
             await self._emit("done", "completed", "Video generation completed!", 1.0, {"final_video": video_path})
             return video_path
 
-        except PipelineShutdown as e:
+        except (PipelineShutdown, VideoCancelledError) as e:
             logger.info(f"[Simple] Shutdown: {e}")
-            await self._emit("error", "failed", "Task has been interrupted, can be resumed from the task list", 0.0)
-            raise
+            self._state.status = StepStatus.FAILED
+            self.task_manager.update_state(status=StepStatus.FAILED)
+            await self._emit("error", "failed", "Generation cancelled by user.", 0.0)
+            raise PipelineShutdown(str(e))
         except Exception as e:
             self._state.status = StepStatus.FAILED
             self.task_manager.update_state(status=StepStatus.FAILED)
@@ -143,6 +146,9 @@ class SimpleVideoPipeline(BasePipeline):
         if state.end_frame_image:
             ref_images.append(state.end_frame_image)
 
+        if self._is_shutdown():
+            raise PipelineShutdown("Stopped by user")
+
         await self._emit("video_gen", "running", f"Submitting video task (model={self.video_model}, mode={state.mode})...", 0.1)
 
         video_id = await self.video_api.submit_video(
@@ -151,9 +157,13 @@ class SimpleVideoPipeline(BasePipeline):
             duration=state.duration,
             width=state.video_width,
             height=state.video_height,
+            video_quality=getattr(state, "video_quality", None),
             seed=state.seed,
             negative_prompt=state.negative_prompt,
         )
+
+        if self._is_shutdown():
+            raise PipelineShutdown("Stopped by user")
 
         # Persist video_id + curl command
         state.video_id = video_id
@@ -163,6 +173,8 @@ class SimpleVideoPipeline(BasePipeline):
         await self._emit("video_gen", "running", f"Waiting for video generation {video_id[:16]}...", 0.3)
 
         video_output = await self.video_api.wait_for_video(video_id)
+        if self._is_shutdown():
+            raise PipelineShutdown("Stopped by user")
         video_output.save(video_path)
 
         await self._emit("video_gen", "completed", "Video generation completed", 0.9)

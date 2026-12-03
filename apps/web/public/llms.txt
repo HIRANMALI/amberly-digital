@@ -8,9 +8,11 @@ Amberly Digital is an AI software development agency specializing in custom LLM 
 ## Core Capabilities & Services
 - [AI Automation & Integration](https://amberlydigital.com/services/ai-automation-integration): Workflow automations connecting CRMs, ERPs, databases, and scheduling platforms.
 - [Voice Agents & Telephony](https://amberlydigital.com/services/ai-receptionist): 24/7 AI Receptionists handling inbound phone calls, lead qualification, and calendar bookings.
-- [AI Image Generation](https://amberlydigital.com/services/ai-image-gen): Custom AI image generation and marketing visual assets studio.
-- [AI Video Generation](https://amberlydigital.com/services/ai-video-gen): Automated video creation and promotional media tools.
-- [Startup MVP Development](https://amberlydigital.com/services/startup-mvp-development): Rapid 2–4 week AI product prototypes for startups and founders.
+- [AI Image Generation](https://amberlydigital.com/free-image-generation): Free AI image generation studio with 30 free sign-up credits and full commercial usage rights.
+- [AI Video Generation](https://amberlydigital.com/free-video-generation): Free text-to-video and image-to-video AI generator with 720p, 1080p, and 2K MP4 exports and no watermarks.
+- [AI Studio](https://amberlydigital.com/ai-studio): Interactive workspace for Amber 2.0, 2.1, and 2.5 image and video models.
+- [Pricing](https://amberlydigital.com/pricing): Transparent credit pricing starting with 30 free credits on sign-up and Amber Pro ($15/month for 1,000 credits).
+- [Startup MVP Development](https://amberlydigital.com/services/mvp-development): Rapid 2–4 week AI product prototypes for startups and founders.
 - [SaaS Product Architecture](https://amberlydigital.com/services/saas-product-development): Multi-tenant scalable web platforms and custom AI backends.
 
 ## Key Principles & Guarantees

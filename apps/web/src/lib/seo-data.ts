@@ -1,14 +1,3 @@
-export interface CityInfo {
-  name: string;
-  state: string;
-  postcode: string;
-  address: string;
-  phone: string;
-  lat: number;
-  lng: number;
-  suburbs: string[];
-}
-
 export interface ServiceInfo {
   title: string;
   shortDesc: string;
@@ -27,94 +16,11 @@ export interface ToolInfo {
   icon: string;
 }
 
-export const CITIES: Record<string, CityInfo> = {
-  sydney: {
-    name: "Sydney",
-    state: "NSW",
-    postcode: "2000",
-    address: "Level 3, 100 George Street, Sydney NSW 2000",
-    phone: "1300 262 375",
-    lat: -33.8688,
-    lng: 151.2093,
-    suburbs: ["Bondi", "Parramatta", "Manly", "Surry Hills", "Chatswood", "Randwick", "Cronulla", "Newtown"],
-  },
-  melbourne: {
-    name: "Melbourne",
-    state: "VIC",
-    postcode: "3000",
-    address: "Level 5, 440 Collins Street, Melbourne VIC 3000",
-    phone: "1300 262 375",
-    lat: -37.8136,
-    lng: 144.9631,
-    suburbs: ["Richmond", "Fitzroy", "St Kilda", "Brunswick", "South Yarra", "Carlton", "Prahran", "Hawthorn"],
-  },
-  brisbane: {
-    name: "Brisbane",
-    state: "QLD",
-    postcode: "4000",
-    address: "Level 12, 300 Queen Street, Brisbane QLD 4000",
-    phone: "1300 262 375",
-    lat: -27.4705,
-    lng: 153.0260,
-    suburbs: ["Fortitude Valley", "West End", "Paddington", "New Farm", "South Brisbane", "Indooroopilly", "Carindale"],
-  },
-  perth: {
-    name: "Perth",
-    state: "WA",
-    postcode: "6000",
-    address: "Level 28, 140 St Georges Terrace, Perth WA 6000",
-    phone: "1300 262 375",
-    lat: -31.9505,
-    lng: 115.8605,
-    suburbs: ["Fremantle", "Subiaco", "Northbridge", "Scarborough", "Victoria Park", "Cottesloe", "Claremont"],
-  },
-  adelaide: {
-    name: "Adelaide",
-    state: "SA",
-    postcode: "5000",
-    address: "Level 2, 70 Pirie Street, Adelaide SA 5000",
-    phone: "1300 262 375",
-    lat: -34.9285,
-    lng: 138.6007,
-    suburbs: ["Glenelg", "Norwood", "North Adelaide", "Prospect", "Unley", "Mawson Lakes", "Burnside"],
-  },
-  hobart: {
-    name: "Hobart",
-    state: "TAS",
-    postcode: "7000",
-    address: "111 Macquarie Street, Hobart TAS 7000",
-    phone: "1300 262 375",
-    lat: -42.8821,
-    lng: 147.3272,
-    suburbs: ["Sandy Bay", "Battery Point", "North Hobart", "Bellerive", "Glenorchy", "Kingston", "Howrah"],
-  },
-  canberra: {
-    name: "Canberra",
-    state: "ACT",
-    postcode: "2601",
-    address: "Level 6, 39 London Circuit, Canberra ACT 2601",
-    phone: "1300 262 375",
-    lat: -35.2809,
-    lng: 149.1300,
-    suburbs: ["Civic", "Kingston", "Manuka", "Belconnen", "Braddon", "Gungahlin", "Woden"],
-  },
-  darwin: {
-    name: "Darwin",
-    state: "NT",
-    postcode: "0800",
-    address: "Level 1, 48-50 Smith Street, Darwin NT 0800",
-    phone: "1300 262 375",
-    lat: -12.4634,
-    lng: 130.8456,
-    suburbs: ["Casuarina", "Palmerston", "Nightcliff", "Fannie Bay", "Larrakeyah", "Rapid Creek", "Berrimah"],
-  },
-};
-
 export const SERVICES: Record<string, ServiceInfo> = {
   "ai-automation-integration": {
     title: "AI Automation",
     shortDesc: "Connects your tools, syncs calendar bookings, and automates invoices to run your business on autopilot.",
-    longDesc: "Stop wasting hours copying details between spreadsheets, invoicing apps, and scheduling calendars. We build customized integrations to connect all your business tools, automating manual data entry so you can focus entirely on completing jobs.",
+    longDesc: "Stop wasting hours copying details between spreadsheets, invoicing apps, and scheduling calendars. We build customized integrations to connect all your business tools, automating manual data entry so you can focus on higher-leverage work.",
     benefits: [
       "Eliminate double data entry across different software tools",
       "Automates scheduling and invoice creation in real time",
@@ -122,8 +28,8 @@ export const SERVICES: Record<string, ServiceInfo> = {
       "Runs 24/7 in the background so your business works for you"
     ],
     features: [
-      "Custom API and Zapier integration layers",
-      "Xero, ServiceM8, CRM, and calendar synchronization",
+      "Custom API, webhook, and Zapier/Make integration layers",
+      "HubSpot, Salesforce, QuickBooks, Stripe, and calendar synchronization",
       "Automated client onboarding workflow",
       "Real-time team notification pipelines"
     ],
@@ -133,7 +39,7 @@ export const SERVICES: Record<string, ServiceInfo> = {
   "ai-receptionist": {
     title: "Voice Agents",
     shortDesc: "Automates phone calls, qualifies leads, schedules bookings, and answers FAQs 24/7.",
-    longDesc: "Never miss a lead or support inquiry again. Our custom Voice Agents and AI Receptionists handle incoming phone calls, WhatsApp messages, and website chats 24/7. They qualify leads, schedule jobs directly into your CRM, and answer common questions just like a human operator.",
+    longDesc: "Never miss a lead or support inquiry again. Our custom Voice Agents and AI Receptionists handle incoming phone calls, WhatsApp messages, and website chats 24/7. They qualify leads, schedule appointments directly into your CRM, and answer common questions just like a human operator.",
     benefits: [
       "Instantly replies to phone calls and web inquiries 24/7",
       "Seamlessly schedules appointments directly to calendar/CRM",
@@ -142,7 +48,7 @@ export const SERVICES: Record<string, ServiceInfo> = {
     ],
     features: [
       "Natural-sounding Voice Agents with custom prompts",
-      "Integration with ServiceM8, CRM, and calendar apps",
+      "Integration with HubSpot, Salesforce, and calendar apps",
       "Missed-call automated text-back triggers",
       "24/7 lead qualification and customer FAQ handling"
     ],
