@@ -42,14 +42,16 @@ async def lifespan(app: FastAPI):
         from modules.billing.service import refund_task_credits
         from sqlalchemy import select
         async with AsyncSessionLocal() as db:
-            stale_res = await db.execute(select(Task).where(Task.status == "running"))
+            stale_res = await db.execute(
+                select(Task).where(Task.status.in_(("pending", "running")))
+            )
             stale_tasks = list(stale_res.scalars().all())
             for st in stale_tasks:
                 st.status = "failed"
                 st.error_message = "Interrupted by server restart"
                 await db.commit()
                 await refund_task_credits(db, st.task_id, reason="Server restarted mid-generation", actor="system")
-                logger.info(f"[Startup] Marked stale running task {st.task_id} -> failed & refunded if applicable")
+                logger.info(f"[Startup] Marked stale task {st.task_id} -> failed & refunded if applicable")
         logger.info("[Startup] Database connected and billing schema verified.")
     except Exception as e:
         logger.error(f"[Startup] Database connection failed: {e}")

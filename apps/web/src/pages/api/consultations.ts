@@ -85,7 +85,7 @@ export const POST: APIRoute = async ({ request }) => {
       message: message || "",
       bookingDate: bookingDate || "",
       bookingTime: bookingTime || "",
-      createdAt: new Date().toLocaleDateString("en-AU"),
+      createdAt: new Date().toLocaleDateString("en-US"),
       status: "Confirmed"
     };
 

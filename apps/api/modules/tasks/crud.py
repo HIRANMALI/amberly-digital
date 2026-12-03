@@ -37,11 +37,39 @@ async def get_task_by_internal_id(db: AsyncSession, task_id: str) -> Task | None
     result = await db.execute(select(Task).where(Task.task_id == task_id))
     return result.scalars().first()
 
-async def get_tasks_by_user(db: AsyncSession, user_id: uuid.UUID, limit: int = 50, offset: int = 0) -> list[Task]:
+IMAGE_TASK_TYPES = ("image", "t2i", "i2i")
+
+
+async def get_tasks_by_user(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    limit: int = 10,
+    offset: int = 0,
+    category: str | None = None,
+) -> list[Task]:
+    stmt = select(Task).where(Task.user_id == user_id)
+    if category == "image":
+        stmt = stmt.where(Task.task_type.in_(IMAGE_TASK_TYPES))
+    elif category == "video":
+        stmt = stmt.where(Task.task_type.notin_(IMAGE_TASK_TYPES))
     result = await db.execute(
-        select(Task).where(Task.user_id == user_id).order_by(Task.created_at.desc()).limit(limit).offset(offset)
+        stmt.order_by(Task.created_at.desc()).limit(limit).offset(offset)
     )
     return list(result.scalars().all())
+
+
+async def count_tasks_by_user(db: AsyncSession, user_id: uuid.UUID) -> dict[str, int]:
+    total_res = await db.execute(
+        select(func.count(Task.id)).where(Task.user_id == user_id)
+    )
+    total = int(total_res.scalar_one() or 0)
+    img_res = await db.execute(
+        select(func.count(Task.id))
+        .where(Task.user_id == user_id)
+        .where(Task.task_type.in_(IMAGE_TASK_TYPES))
+    )
+    image_count = int(img_res.scalar_one() or 0)
+    return {"all": total, "image": image_count, "video": max(0, total - image_count)}
 
 async def update_task(db: AsyncSession, task: Task, updates: TaskUpdate) -> Task:
     update_data = updates.model_dump(exclude_unset=True)

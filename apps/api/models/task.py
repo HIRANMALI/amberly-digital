@@ -157,7 +157,8 @@ class SimpleVideoTask(BaseTaskState):
     seed: Optional[int] = None
     negative_prompt: Optional[str] = None
     video_id: str = ""
-    video_model: str = "agnes-video-2.5-flash"
+    video_model: str = "agnes-video-2.5"
+    video_quality: Optional[str] = None
 
 
 class CreativeVideoTask(BaseTaskState):

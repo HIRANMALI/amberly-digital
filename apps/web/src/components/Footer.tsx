@@ -117,7 +117,7 @@ export function Footer() {
               {Object.entries(SERVICES).map(([slug, s]) => (
                 <li key={slug}>
                   <a
-                    href={`/services/${slug}`}
+                    href={s.path || `/services/${slug}`}
                     className="text-xs text-slate-400 hover:text-amber-400 transition-all duration-200 font-medium flex items-center gap-2 group hover:translate-x-1"
                   >
                     <span className="text-slate-600 group-hover:text-amber-400 transition-colors">

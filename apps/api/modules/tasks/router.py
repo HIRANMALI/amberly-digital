@@ -7,7 +7,7 @@ import asyncio
 from datetime import datetime
 from typing import Any, Dict, Optional, Union
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, UploadFile, File, Form, HTTPException, Depends
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, UploadFile, File, Form, HTTPException, Depends, Query, Request
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -45,8 +45,20 @@ logger = logging.getLogger(__name__)
 # State
 active_connections: Dict[str, WebSocket] = {}
 active_pipelines: Dict[str, BasePipeline] = {}
+active_image_tasks: Dict[str, asyncio.Event] = {}
+cancelled_task_ids: set[tuple[str, str]] = set()
 shutdown_event = asyncio.Event()
 background_upload_tasks = set()
+
+
+async def _resolve_task_id(db: AsyncSession, raw_client_id: Optional[str]) -> str:
+    """Use a valid unique client-provided hex task ID when safe, else generate one."""
+    if raw_client_id and re.fullmatch(r"[a-fA-F0-9]{8,32}", raw_client_id.strip()):
+        candidate = raw_client_id.strip().lower()
+        existing = await crud.get_task_by_internal_id(db, candidate)
+        if existing is None:
+            return candidate
+    return uuid.uuid4().hex[:12]
 
 UPLOAD_DIR = os.path.join(get_working_dir(), "uploads")
 
@@ -69,15 +81,39 @@ def _hd_dimensions_for_quality(quality: str, width: int, height: int) -> tuple[i
     return (1440, 1440) if quality in ("1K", "2K") else (1080, 1080)
 
 
-async def _fail_and_refund_task(db: AsyncSession, task_id: str, reason: str) -> None:
+async def _safe_fail_and_refund(
+    task_id: str,
+    reason: str,
+    actor: str = "system",
+) -> None:
+    """Mark task failed and idempotently refund credits in an isolated DB session."""
+    from db.database import AsyncSessionLocal
     from modules.tasks.crud import get_task_by_internal_id, update_task
     from modules.tasks.schemas import TaskUpdate
     from modules.billing.service import refund_task_credits
 
-    db_task = await get_task_by_internal_id(db, task_id)
-    if db_task:
-        await update_task(db, db_task, TaskUpdate(status="failed", error_message=reason[:500]))
-    await refund_task_credits(db, task_id, reason=reason, actor="system")
+    try:
+        async with AsyncSessionLocal() as clean_db:
+            db_task = await get_task_by_internal_id(clean_db, task_id)
+            if db_task:
+                await update_task(
+                    clean_db,
+                    db_task,
+                    TaskUpdate(
+                        status="failed",
+                        error_message=(reason or "Generation failed")[:500],
+                    ),
+                )
+            await refund_task_credits(clean_db, task_id, reason=reason, actor=actor)
+    except Exception as err:
+        logger.error(f"[Billing] Isolated fail/refund failed for task {task_id}: {err}", exc_info=True)
+
+
+async def _fail_and_refund_task(db: AsyncSession, task_id: str, reason: str, actor: str = "system") -> None:
+    try:
+        await asyncio.shield(_safe_fail_and_refund(task_id, reason, actor=actor))
+    except Exception:
+        pass
 
 
 def _parse_bg_color(raw: str) -> tuple | None:
@@ -160,7 +196,7 @@ def _create_pipeline_for_type(
             api_key=api_key,
             task_id=task_id,
             dir_name=dir_name,
-            video_model=video_model or "agnes-video-2.5-flash",
+            video_model=video_model or "agnes-video-2.5",
             shutdown_event=shutdown_event,
         )
     elif task_type == TaskType.MANUSCRIPT:
@@ -176,7 +212,7 @@ def _create_pipeline_for_type(
             api_key=api_key,
             task_id=task_id,
             dir_name=dir_name,
-            video_model=video_model or "agnes-video-2.5-flash",
+            video_model=video_model or "agnes-video-2.5",
             shutdown_event=shutdown_event,
         )
 
@@ -237,6 +273,8 @@ async def _run_pipeline(pipeline: BasePipeline, state: BaseTaskState):
                     task.add_done_callback(background_upload_tasks.discard)
 
         final_video_path = await pipeline.run(state)
+        if pipeline._is_shutdown():
+            raise PipelineShutdown("Stopped by user")
         logger.info(f"[Pipeline] Completed run for task {pipeline.task_id}")
 
         # Upload final video to Cloudinary
@@ -260,36 +298,29 @@ async def _run_pipeline(pipeline: BasePipeline, state: BaseTaskState):
                 except Exception as e:
                     logger.error(f"[Cloudinary] Failed to upload final video: {e}")
 
+        if pipeline._is_shutdown():
+            raise PipelineShutdown("Stopped by user")
+
         # Update db status to completed
         try:
             async with AsyncSessionLocal() as db:
                 db_task = await get_task_by_internal_id(db, pipeline.task_id)
-                if db_task:
+                if db_task and db_task.status != "failed" and db_task.refunded_at is None:
                     video_url = getattr(pipeline.task_manager.get_state(), "cloudinary_url", "")
                     await update_task(db, db_task, TaskUpdate(status="completed", video_url=video_url or None))
         except Exception as e:
             logger.warning(f"[Pipeline] Failed to set task status to completed in DB: {e}")
 
     except PipelineShutdown:
-        logger.info(f"[Pipeline] Task {pipeline.task_id} stopped by user")
-        try:
-            async with AsyncSessionLocal() as db:
-                db_task = await get_task_by_internal_id(db, pipeline.task_id)
-                if db_task:
-                    await update_task(db, db_task, TaskUpdate(status="pending"))
-        except Exception as e:
-            logger.warning(f"[Pipeline] Failed to set task status to pending in DB: {e}")
+        logger.info(f"[Pipeline] Task {pipeline.task_id} stopped by user — failing & refunding credits")
+        await asyncio.shield(_safe_fail_and_refund(pipeline.task_id, "Stopped by user", actor="user"))
+    except asyncio.CancelledError:
+        logger.warning(f"[Pipeline] Task {pipeline.task_id} cancelled — failing & refunding credits")
+        await asyncio.shield(_safe_fail_and_refund(pipeline.task_id, "Generation cancelled", actor="system"))
+        raise
     except Exception as e:
         logger.error(f"[Pipeline] Task {pipeline.task_id} failed: {e}", exc_info=True)
-        try:
-            async with AsyncSessionLocal() as db:
-                db_task = await get_task_by_internal_id(db, pipeline.task_id)
-                if db_task:
-                    await update_task(db, db_task, TaskUpdate(status="failed", error_message=str(e)))
-                from modules.billing.service import refund_task_credits
-                await refund_task_credits(db, pipeline.task_id, reason=str(e), actor="system")
-        except Exception as db_err:
-            logger.warning(f"[Pipeline] Failed to set task status to failed or refund in DB: {db_err}")
+        await asyncio.shield(_safe_fail_and_refund(pipeline.task_id, str(e), actor="system"))
     finally:
         if pipeline.task_id in active_pipelines:
             del active_pipelines[pipeline.task_id]
@@ -383,11 +414,23 @@ async def websocket_endpoint(websocket: WebSocket, task_id: str):
 
 @router.get("")
 async def list_tasks(
+    limit: int = Query(10, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    category: Optional[str] = Query(None),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    from modules.tasks.crud import get_tasks_by_user
-    db_tasks = await get_tasks_by_user(db, current_user.id)
+    from modules.tasks.crud import count_tasks_by_user, get_tasks_by_user
+
+    normalized_category = category if category in ("image", "video") else None
+    counts = await count_tasks_by_user(db, current_user.id)
+    db_tasks = await get_tasks_by_user(
+        db,
+        current_user.id,
+        limit=limit,
+        offset=offset,
+        category=normalized_category,
+    )
     
     tasks = []
     for dt in db_tasks:
@@ -440,7 +483,16 @@ async def list_tasks(
                 t["prompt"] = dt.prompt[:100] if dt.prompt else ""
                 t["mode"] = "t2i"
         tasks.append(t)
-    return {"ok": True, "tasks": tasks}
+    category_total = counts[normalized_category or "all"]
+    return {
+        "ok": True,
+        "tasks": tasks,
+        "total": counts["all"],
+        "counts": counts,
+        "limit": limit,
+        "offset": offset,
+        "has_more": (offset + len(tasks)) < category_total,
+    }
 
 
 
@@ -450,16 +502,18 @@ async def list_tasks(
 
 @router.post("/image")
 async def create_image_task(
+    request: Request,
     prompt: str = Form(...),
     size: str = Form("1024x1024"),
     resolution: Optional[str] = Form(None),
     aspect_ratio: Optional[str] = Form(None),
     image_model: Optional[str] = Form(None),
+    client_task_id: Optional[str] = Form(None),
     reference_image: UploadFile = File(None),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Synchronously generate an image (t2i or i2i)."""
+    """Synchronously generate an image (t2i or i2i) with immediate cancel & refund support."""
     # 1. Validate prompt for NSFW / prohibited content
     validate_prompt_safety(prompt, "Prompt")
 
@@ -477,17 +531,39 @@ async def create_image_task(
         raise HTTPException(status_code=400, detail=denial)
 
     image_model_val = spec.model
-    task_id = uuid.uuid4().hex[:12]
+    task_id = await _resolve_task_id(db, client_task_id)
+    cancel_key = (str(current_user.id), task_id)
+    cancel_event = asyncio.Event()
+    if cancel_key in cancelled_task_ids:
+        cancel_event.set()
+    active_image_tasks[task_id] = cancel_event
+
+    if cancel_event.is_set() or await request.is_disconnected():
+        active_image_tasks.pop(task_id, None)
+        cancelled_task_ids.discard(cancel_key)
+        raise HTTPException(status_code=499, detail="Generation cancelled by user")
 
     ref_paths = []
     if reference_image and reference_image.filename:
         img_bytes = await reference_image.read()
         if len(img_bytes) > 15 * 1024 * 1024:
+            active_image_tasks.pop(task_id, None)
+            cancelled_task_ids.discard(cancel_key)
             raise HTTPException(status_code=413, detail="Reference image must be 15 MB or smaller.")
         upload_path = os.path.join(UPLOAD_DIR, f"tmp_img_{uuid.uuid4().hex[:8]}_{reference_image.filename}")
         with open(upload_path, "wb") as f:
             f.write(img_bytes)
         ref_paths.append(upload_path)
+
+    if cancel_event.is_set() or cancel_key in cancelled_task_ids or await request.is_disconnected():
+        active_image_tasks.pop(task_id, None)
+        cancelled_task_ids.discard(cancel_key)
+        if ref_paths and os.path.exists(ref_paths[0]):
+            try:
+                os.remove(ref_paths[0])
+            except Exception:
+                pass
+        raise HTTPException(status_code=499, detail="Generation cancelled by user")
 
     from modules.tasks.crud import update_task
     from modules.tasks.schemas import TaskUpdate
@@ -510,13 +586,19 @@ async def create_image_task(
         initial_status="running",
     )
 
-    # 2. Moderate and upload reference image if present
-    ref_url = ""
-    if ref_paths:
-        if cloudinary.config().cloud_name:
+    from core.api.agnes_image import AgnesImageAPI
+    image_api = AgnesImageAPI(api_key=api_key, model=image_model_val)
+
+    async def _is_user_cancelled() -> bool:
+        return cancel_event.is_set() or (cancel_key in cancelled_task_ids) or await request.is_disconnected()
+
+    try:
+        # 2. Moderate and upload reference image if present
+        ref_url = ""
+        if ref_paths and cloudinary.config().cloud_name:
             try:
                 response = await asyncio.to_thread(
-                    upload_and_moderate_image, 
+                    upload_and_moderate_image,
                     ref_paths[0],
                     folder=f"agnes_video_tool/{task_id}",
                     public_id="reference_image"
@@ -526,24 +608,42 @@ async def create_image_task(
                     db_task.first_img_url = ref_url
                     await db.commit()
             except HTTPException as he:
-                if os.path.exists(ref_paths[0]):
-                    os.remove(ref_paths[0])
                 await _fail_and_refund_task(db, task_id, str(he.detail))
+                raise
+            except asyncio.CancelledError:
                 raise
             except Exception as e:
                 logger.error(f"[Cloudinary] Failed to upload image gen reference: {e}")
 
-    from core.api.agnes_image import AgnesImageAPI
-    image_api = AgnesImageAPI(api_key=api_key, model=image_model_val)
-    
-    try:
-        output = await image_api.generate_single_image(
-            prompt=prompt,
-            reference_image_paths=ref_paths,
-            size=size,
-            ratio=aspect_ratio,
+        if await _is_user_cancelled():
+            raise asyncio.CancelledError("Cancelled before image API call")
+
+        gen_task = asyncio.create_task(
+            image_api.generate_single_image(
+                prompt=prompt,
+                reference_image_paths=ref_paths,
+                size=size,
+                ratio=aspect_ratio,
+            )
         )
-        
+        cancel_wait_task = asyncio.create_task(cancel_event.wait())
+        try:
+            while not gen_task.done():
+                done, _ = await asyncio.wait(
+                    {gen_task, cancel_wait_task},
+                    timeout=0.3,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if await _is_user_cancelled():
+                    gen_task.cancel()
+                    raise asyncio.CancelledError("Cancelled during image generation")
+            output = await gen_task
+        finally:
+            cancel_wait_task.cancel()
+
+        if await _is_user_cancelled():
+            raise asyncio.CancelledError("Cancelled before saving image")
+
         # Upload generated image to Cloudinary for permanent storage
         cloudinary_url = ""
         if cloudinary.config().cloud_name:
@@ -566,29 +666,38 @@ async def create_image_task(
             except Exception as ce:
                 logger.error(f"[Cloudinary] Failed to upload generated image: {ce}")
 
+        if await _is_user_cancelled():
+            raise asyncio.CancelledError("Cancelled before completing image task")
+
         # Update database on success
         url_or_base64 = cloudinary_url or (output.data if output.fmt == "url" else "")
         await update_task(db, db_task, TaskUpdate(
             status="completed",
             video_url=url_or_base64
         ))
-        
+
         final_url = cloudinary_url or (output.data if output.fmt == "url" else None)
         final_b64 = None if cloudinary_url else (output.data if output.fmt == "b64" else None)
-        
+
     except HTTPException:
         raise
+    except asyncio.CancelledError:
+        logger.warning(f"[ImageGen] Task {task_id} cancelled — refunding credits")
+        await asyncio.shield(_safe_fail_and_refund(task_id, "Cancelled by user", actor="user"))
+        raise HTTPException(status_code=499, detail="Generation cancelled by user")
     except Exception as e:
         logger.error(f"[ImageGen] Failed: {e}")
-        await _fail_and_refund_task(db, task_id, str(e))
+        await asyncio.shield(_safe_fail_and_refund(task_id, str(e), actor="system"))
         raise HTTPException(status_code=500, detail=str(e))
     finally:
+        active_image_tasks.pop(task_id, None)
+        cancelled_task_ids.discard(cancel_key)
         if ref_paths and os.path.exists(ref_paths[0]):
             try:
                 os.remove(ref_paths[0])
             except Exception:
                 pass
-                
+
     return {
         "ok": True,
         "format": "url" if final_url else output.fmt,
@@ -599,6 +708,7 @@ async def create_image_task(
 
 @router.post("/simple")
 async def create_simple_task(
+    request: Request,
     prompt: str = Form(...),
     mode: str = Form("t2v"),
     duration: int = Form(5),
@@ -608,6 +718,7 @@ async def create_simple_task(
     video_quality: Optional[str] = Form(None),
     seed: Optional[int] = Form(None),
     negative_prompt: Optional[str] = Form(None),
+    client_task_id: Optional[str] = Form(None),
     reference_image: UploadFile = File(None),
     end_frame_image: UploadFile = File(None),
     video_model: Optional[str] = Form(None),
@@ -647,7 +758,12 @@ async def create_simple_task(
     video_model_val = spec.model
     video_width, video_height = _hd_dimensions_for_quality(spec.quality, video_width, video_height)
 
-    task_id = uuid.uuid4().hex[:12]
+    task_id = await _resolve_task_id(db, client_task_id)
+    cancel_key = (str(current_user.id), task_id)
+    if cancel_key in cancelled_task_ids or await request.is_disconnected():
+        cancelled_task_ids.discard(cancel_key)
+        raise HTTPException(status_code=499, detail="Generation cancelled by user")
+
     dir_name = f"{datetime.now().strftime('%Y%m%d_%H%M%S')}_{task_id}"
 
     # Reserve quota / credits atomically BEFORE uploading media or running Agnes pipeline
@@ -667,112 +783,131 @@ async def create_simple_task(
         initial_status="pending",
     )
 
-    # Map mode
-    video_mode = VideoMode.T2V
-    if mode in ("i2v", "ti2vid"):
-        video_mode = VideoMode.I2V if mode == "i2v" else VideoMode.TI2VID
-    elif mode == "keyframes":
-        video_mode = VideoMode.KEYFRAMES
+    try:
+        # Map mode
+        video_mode = VideoMode.T2V
+        if mode in ("i2v", "ti2vid"):
+            video_mode = VideoMode.I2V if mode == "i2v" else VideoMode.TI2VID
+        elif mode == "keyframes":
+            video_mode = VideoMode.KEYFRAMES
 
-    # Upload & moderate reference image directly to Cloudinary (Strictly Cloudinary URLs, zero base64)
-    ref_url = ""
-    if reference_image and reference_image.filename:
-        ref_local_path = os.path.join(UPLOAD_DIR, f"{task_id}_ref_{reference_image.filename}")
-        ref_bytes = await reference_image.read()
-        if len(ref_bytes) > 15 * 1024 * 1024:
-            await _fail_and_refund_task(db, task_id, "Reference image exceeds 15 MB limit.")
-            raise HTTPException(status_code=413, detail="Reference image must be 15 MB or smaller.")
-        with open(ref_local_path, "wb") as f:
-            f.write(ref_bytes)
-        try:
-            c_res = await asyncio.to_thread(
-                upload_and_moderate_image,
-                ref_local_path,
-                folder=f"agnes_video_tool/{task_id}",
-                public_id="reference_image"
-            )
-            ref_url = c_res.get("secure_url", "")
-            if not ref_url:
-                raise HTTPException(status_code=500, detail="Failed to obtain Cloudinary URL for reference image")
-            logger.info(f"[Cloudinary] Reference image uploaded: {ref_url}")
-        except HTTPException as he:
-            await _fail_and_refund_task(db, task_id, str(he.detail))
-            raise
-        except Exception as e:
-            logger.error(f"[Cloudinary] Failed to upload reference image: {e}")
-            await _fail_and_refund_task(db, task_id, f"Failed to upload reference image: {e}")
-            raise HTTPException(status_code=500, detail=f"Failed to upload reference image: {e}")
-        finally:
-            if os.path.exists(ref_local_path):
-                try:
-                    os.remove(ref_local_path)
-                except Exception:
-                    pass
+        # Upload & moderate reference image directly to Cloudinary (Strictly Cloudinary URLs, zero base64)
+        ref_url = ""
+        if reference_image and reference_image.filename:
+            ref_local_path = os.path.join(UPLOAD_DIR, f"{task_id}_ref_{reference_image.filename}")
+            ref_bytes = await reference_image.read()
+            if len(ref_bytes) > 15 * 1024 * 1024:
+                await _fail_and_refund_task(db, task_id, "Reference image exceeds 15 MB limit.")
+                raise HTTPException(status_code=413, detail="Reference image must be 15 MB or smaller.")
+            with open(ref_local_path, "wb") as f:
+                f.write(ref_bytes)
+            try:
+                c_res = await asyncio.to_thread(
+                    upload_and_moderate_image,
+                    ref_local_path,
+                    folder=f"agnes_video_tool/{task_id}",
+                    public_id="reference_image"
+                )
+                ref_url = c_res.get("secure_url", "")
+                if not ref_url:
+                    raise HTTPException(status_code=500, detail="Failed to obtain Cloudinary URL for reference image")
+                logger.info(f"[Cloudinary] Reference image uploaded: {ref_url}")
+            except HTTPException as he:
+                await _fail_and_refund_task(db, task_id, str(he.detail))
+                raise
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                logger.error(f"[Cloudinary] Failed to upload reference image: {e}")
+                await _fail_and_refund_task(db, task_id, f"Failed to upload reference image: {e}")
+                raise HTTPException(status_code=500, detail=f"Failed to upload reference image: {e}")
+            finally:
+                if os.path.exists(ref_local_path):
+                    try:
+                        os.remove(ref_local_path)
+                    except Exception:
+                        pass
 
-    # Upload & moderate end frame image directly to Cloudinary (keyframes mode)
-    end_url = ""
-    if end_frame_image and end_frame_image.filename:
-        end_local_path = os.path.join(UPLOAD_DIR, f"{task_id}_end_{end_frame_image.filename}")
-        end_bytes = await end_frame_image.read()
-        if len(end_bytes) > 15 * 1024 * 1024:
-            await _fail_and_refund_task(db, task_id, "End frame image exceeds 15 MB limit.")
-            raise HTTPException(status_code=413, detail="End frame image must be 15 MB or smaller.")
-        with open(end_local_path, "wb") as f:
-            f.write(end_bytes)
-        try:
-            c_res = await asyncio.to_thread(
-                upload_and_moderate_image,
-                end_local_path,
-                folder=f"agnes_video_tool/{task_id}",
-                public_id="end_frame_image"
-            )
-            end_url = c_res.get("secure_url", "")
-            if not end_url:
-                raise HTTPException(status_code=500, detail="Failed to obtain Cloudinary URL for end frame image")
-            logger.info(f"[Cloudinary] End frame image uploaded: {end_url}")
-        except HTTPException as he:
-            await _fail_and_refund_task(db, task_id, str(he.detail))
-            raise
-        except Exception as e:
-            logger.error(f"[Cloudinary] Failed to upload end frame image: {e}")
-            await _fail_and_refund_task(db, task_id, f"Failed to upload end frame image: {e}")
-            raise HTTPException(status_code=500, detail=f"Failed to upload end frame image: {e}")
-        finally:
-            if os.path.exists(end_local_path):
-                try:
-                    os.remove(end_local_path)
-                except Exception:
-                    pass
+        # Upload & moderate end frame image directly to Cloudinary (keyframes mode)
+        end_url = ""
+        if end_frame_image and end_frame_image.filename:
+            end_local_path = os.path.join(UPLOAD_DIR, f"{task_id}_end_{end_frame_image.filename}")
+            end_bytes = await end_frame_image.read()
+            if len(end_bytes) > 15 * 1024 * 1024:
+                await _fail_and_refund_task(db, task_id, "End frame image exceeds 15 MB limit.")
+                raise HTTPException(status_code=413, detail="End frame image must be 15 MB or smaller.")
+            with open(end_local_path, "wb") as f:
+                f.write(end_bytes)
+            try:
+                c_res = await asyncio.to_thread(
+                    upload_and_moderate_image,
+                    end_local_path,
+                    folder=f"agnes_video_tool/{task_id}",
+                    public_id="end_frame_image"
+                )
+                end_url = c_res.get("secure_url", "")
+                if not end_url:
+                    raise HTTPException(status_code=500, detail="Failed to obtain Cloudinary URL for end frame image")
+                logger.info(f"[Cloudinary] End frame image uploaded: {end_url}")
+            except HTTPException as he:
+                await _fail_and_refund_task(db, task_id, str(he.detail))
+                raise
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                logger.error(f"[Cloudinary] Failed to upload end frame image: {e}")
+                await _fail_and_refund_task(db, task_id, f"Failed to upload end frame image: {e}")
+                raise HTTPException(status_code=500, detail=f"Failed to upload end frame image: {e}")
+            finally:
+                if os.path.exists(end_local_path):
+                    try:
+                        os.remove(end_local_path)
+                    except Exception:
+                        pass
 
-    if ref_url or end_url:
-        db_task.first_img_url = ref_url or None
-        db_task.second_img_url = end_url or None
-        await db.commit()
+        if ref_url or end_url:
+            db_task.first_img_url = ref_url or None
+            db_task.second_img_url = end_url or None
+            await db.commit()
 
-    state = SimpleVideoTask(
-        task_id=task_id,
-        creative_name=f"simple_{task_id}",
-        prompt=prompt,
-        mode=video_mode,
-        duration=duration,
-        video_width=video_width,
-        video_height=video_height,
-        seed=seed,
-        negative_prompt=negative_prompt,
-        reference_image=ref_url,
-        end_frame_image=end_url,
-        reference_cloudinary_url=ref_url,
-        end_frame_cloudinary_url=end_url,
-        video_model=video_model_val,
-    )
+        state = SimpleVideoTask(
+            task_id=task_id,
+            creative_name=f"simple_{task_id}",
+            prompt=prompt,
+            mode=video_mode,
+            duration=duration,
+            video_width=video_width,
+            video_height=video_height,
+            seed=seed,
+            negative_prompt=negative_prompt,
+            reference_image=ref_url,
+            end_frame_image=end_url,
+            reference_cloudinary_url=ref_url,
+            end_frame_cloudinary_url=end_url,
+            video_model=video_model_val,
+            video_quality=spec.quality,
+        )
 
-    pipeline = _create_pipeline_for_type(TaskType.SIMPLE, api_key, task_id, dir_name, video_model=video_model_val)
-    active_pipelines[task_id] = pipeline
+        if cancel_key in cancelled_task_ids or await request.is_disconnected():
+            raise asyncio.CancelledError("Request cancelled before pipeline start")
 
-    if task_id in active_connections:
-        pipeline.progress_callback = _make_progress_callback(task_id)
+        pipeline = _create_pipeline_for_type(TaskType.SIMPLE, api_key, task_id, dir_name, video_model=video_model_val)
+        active_pipelines[task_id] = pipeline
 
-    asyncio.create_task(_run_pipeline(pipeline, state))
+        if task_id in active_connections:
+            pipeline.progress_callback = _make_progress_callback(task_id)
+
+        asyncio.create_task(_run_pipeline(pipeline, state))
+    except HTTPException:
+        raise
+    except asyncio.CancelledError:
+        cancelled_task_ids.discard(cancel_key)
+        await asyncio.shield(_safe_fail_and_refund(task_id, "Request cancelled before pipeline start", actor="user"))
+        raise HTTPException(status_code=499, detail="Generation cancelled by user")
+    except Exception as e:
+        logger.error(f"[Simple] Failed after reservation for task {task_id}: {e}", exc_info=True)
+        await asyncio.shield(_safe_fail_and_refund(task_id, str(e), actor="system"))
+        raise HTTPException(status_code=500, detail=str(e))
     logger.info(f"[Simple] Task created: {task_id}, model={video_model_val}, quality={spec.quality}, mode={mode}, duration={duration}s")
     return {"ok": True, "task_id": task_id, "dir_name": dir_name}
 
@@ -890,13 +1025,20 @@ async def create_creative_task(
         initial_status="pending",
     )
 
-    pipeline = _create_pipeline_for_type(TaskType.CREATIVE, api_key, task_id, dir_name)
-    active_pipelines[task_id] = pipeline
+    try:
+        pipeline = _create_pipeline_for_type(TaskType.CREATIVE, api_key, task_id, dir_name)
+        active_pipelines[task_id] = pipeline
 
-    if task_id in active_connections:
-        pipeline.progress_callback = _make_progress_callback(task_id)
+        if task_id in active_connections:
+            pipeline.progress_callback = _make_progress_callback(task_id)
 
-    asyncio.create_task(_run_pipeline(pipeline, state))
+        asyncio.create_task(_run_pipeline(pipeline, state))
+    except asyncio.CancelledError:
+        await asyncio.shield(_safe_fail_and_refund(task_id, "Request cancelled before pipeline start", actor="system"))
+        raise
+    except Exception as e:
+        await asyncio.shield(_safe_fail_and_refund(task_id, str(e), actor="system"))
+        raise HTTPException(status_code=500, detail=str(e))
     return {"ok": True, "task_id": task_id, "dir_name": dir_name}
 
 
@@ -989,13 +1131,20 @@ async def create_manuscript_task(
         initial_status="pending",
     )
 
-    pipeline = _create_pipeline_for_type(TaskType.MANUSCRIPT, api_key, task_id, dir_name)
-    active_pipelines[task_id] = pipeline
+    try:
+        pipeline = _create_pipeline_for_type(TaskType.MANUSCRIPT, api_key, task_id, dir_name)
+        active_pipelines[task_id] = pipeline
 
-    if task_id in active_connections:
-        pipeline.progress_callback = _make_progress_callback(task_id)
+        if task_id in active_connections:
+            pipeline.progress_callback = _make_progress_callback(task_id)
 
-    asyncio.create_task(_run_pipeline(pipeline, state))
+        asyncio.create_task(_run_pipeline(pipeline, state))
+    except asyncio.CancelledError:
+        await asyncio.shield(_safe_fail_and_refund(task_id, "Request cancelled before pipeline start", actor="system"))
+        raise
+    except Exception as e:
+        await asyncio.shield(_safe_fail_and_refund(task_id, str(e), actor="system"))
+        raise HTTPException(status_code=500, detail=str(e))
     logger.info(f"[Manuscript] Task created: {task_id}, text_len={len(manuscript_text)}")
     return {"ok": True, "task_id": task_id, "dir_name": dir_name}
 
@@ -1060,7 +1209,7 @@ async def resume_task(
     if not db_task or db_task.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized to resume this task")
 
-    if db_task.status == "failed":
+    if db_task.status == "failed" or db_task.refunded_at is not None:
         raise HTTPException(status_code=400, detail="Failed tasks were refunded. Please start a new generation.")
 
     api_key = get_api_key()
@@ -1087,7 +1236,13 @@ async def resume_task(
     logger.info(f"[Resume] Starting resume for task {task_id}, type={state.task_type}, status={state.status}")
 
     # v2.0: Select corresponding pipeline based on task_type
-    pipeline = _create_pipeline_for_type(state.task_type, api_key, task_id, dir_name)
+    pipeline = _create_pipeline_for_type(
+        state.task_type,
+        api_key,
+        task_id,
+        dir_name,
+        video_model=getattr(state, "video_model", None),
+    )
     active_pipelines[task_id] = pipeline
 
     if task_id in active_connections:
@@ -1106,24 +1261,43 @@ async def stop_task(
 ):
     from modules.tasks.crud import get_task_by_internal_id
     db_task = await get_task_by_internal_id(db, task_id)
-    if not db_task or db_task.user_id != current_user.id:
+    if db_task and db_task.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized to stop this task")
 
-    if task_id not in active_pipelines:
-        raise HTTPException(status_code=400, detail="Task is not running")
+    if db_task and db_task.status == "completed":
+        raise HTTPException(status_code=400, detail="Task already completed")
 
-    pipeline = active_pipelines[task_id]
-    pipeline.stop()
+    cancel_key = (str(current_user.id), task_id)
+    cancelled_task_ids.add(cancel_key)
 
-    dir_name = _find_dir_name(task_id)
-    tm = TaskManager(task_id, dir_name=dir_name)
-    state = tm.load()
-    if state and state.status == StepStatus.RUNNING:
-        tm.update_state(status=StepStatus.PENDING)
-        logger.info(f"[Stop] Task {task_id} status -> pending")
+    stopped_any = False
 
-    logger.info(f"[Stop] Task {task_id} stop requested")
-    return {"ok": True, "task_id": task_id}
+    # 1. Signal active synchronous image task if running
+    img_cancel_ev = active_image_tasks.get(task_id)
+    if img_cancel_ev is not None:
+        img_cancel_ev.set()
+        stopped_any = True
+
+    # 2. Signal active video pipeline if running
+    if task_id in active_pipelines:
+        pipeline = active_pipelines[task_id]
+        pipeline.stop()
+        stopped_any = True
+
+        dir_name = _find_dir_name(task_id)
+        tm = TaskManager(task_id, dir_name=dir_name)
+        state = tm.load()
+        if state and state.status in (StepStatus.PENDING, StepStatus.RUNNING):
+            tm.update_state(status=StepStatus.FAILED)
+            logger.info(f"[Stop] Task {task_id} status -> failed (stop requested)")
+
+    # 3. Immediately fail & refund held credits if the DB task exists and is still pending/running
+    if db_task and db_task.status in ("pending", "running"):
+        await _safe_fail_and_refund(task_id, "Stopped by user", actor="user")
+        stopped_any = True
+
+    logger.info(f"[Stop] Task {task_id} stop processed (stopped_any={stopped_any})")
+    return {"ok": True, "task_id": task_id, "stopped": stopped_any}
 
 
 # ═══════════════════════════════════════════════════

@@ -12,7 +12,6 @@ import {
   AlertCircle, 
   ChevronDown, 
   History, 
-  Sparkles, 
   Check, 
   Lock,
   LayoutDashboard, 
@@ -20,9 +19,18 @@ import {
   Square,
   Smartphone,
   Download,
-  ArrowLeft,
   Crown,
-  Zap
+  Zap,
+  PanelLeft,
+  Menu,
+  CreditCard,
+  LogOut,
+  Watch,
+  Droplets,
+  Footprints,
+  Camera,
+  Wind,
+  Clapperboard
 } from 'lucide-react';
 
 interface QuotaStatus {
@@ -84,6 +92,34 @@ const getResolutionIcon = (value: string) => {
   if (value === '1024x1024') return <Square className="w-3.5 h-3.5 text-slate-500 shrink-0" />;
   if (value === '1024x576') return <Smartphone className="w-3.5 h-3.5 text-slate-500 shrink-0 rotate-90" />;
   return <Smartphone className="w-3.5 h-3.5 text-slate-500 shrink-0" />;
+};
+
+const TASKS_BATCH_SIZE = 10;
+
+const CreditIcon = ({ className = 'w-3.5 h-3.5' }: { className?: string }) => (
+  <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <circle cx="12" cy="12" r="9.5" fill="#FACC15" stroke="#CA8A04" strokeWidth="1.8" />
+    <circle cx="12" cy="12" r="6.5" stroke="#A16207" strokeWidth="1.2" strokeOpacity="0.45" />
+    <path
+      d="M14.3 9.3a3.3 3.3 0 1 0 0 5.4"
+      stroke="#854D0E"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+const QUICK_PROMPTS = {
+  image: [
+    'Editorial luxury watch product shot on warm travertine stone, golden hour rim light',
+    'Minimalist skincare bottle surrounded by amber glass reflections and soft sunlight',
+    'Cinematic futuristic sneaker floating in warm amber mist, 8k studio photography',
+  ],
+  video: [
+    'Slow cinematic camera orbit around the subject with warm golden light rays',
+    'Subtle natural motion, gentle breeze and shimmering amber reflections',
+    'Smooth dolly-in reveal with dramatic studio lighting and crisp depth of field',
+  ],
 };
 
 interface StudioModelOption {
@@ -199,21 +235,53 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [videoError, setVideoError] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [previewTask, setPreviewTask] = useState<any | null>(null);
+  const [previewVideoError, setPreviewVideoError] = useState(false);
+  const [showSignOutModal, setShowSignOutModal] = useState(false);
   
-  // Task List States
-  const [tasksList, setTasksList] = useState<any[]>(() => {
+  // Task List States (10-batch paginated with per-tab cache)
+  const [tasksByTab, setTasksByTab] = useState<Record<'all' | 'image' | 'video', any[]>>(() => {
     if (typeof window !== 'undefined') {
       try {
         const cached = localStorage.getItem('user_tasks');
-        if (cached) return JSON.parse(cached);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          const initialAll = Array.isArray(parsed) ? parsed.slice(0, TASKS_BATCH_SIZE) : [];
+          return { all: initialAll, image: [], video: [] };
+        }
       } catch (e) {
         console.error("Failed to parse cached tasks", e);
       }
     }
-    return [];
+    return { all: [], image: [], video: [] };
   });
-  const [isLoadingTasks, setIsLoadingTasks] = useState(false);
-  const [historyTab, setHistoryTab] = useState<'image' | 'video'>('image');
+  const [taskCounts, setTaskCounts] = useState<{ all: number; image: number; video: number }>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const cached = localStorage.getItem('user_task_counts');
+        if (cached) return JSON.parse(cached);
+      } catch {}
+    }
+    return { all: 0, image: 0, video: 0 };
+  });
+  const [hasMoreByTab, setHasMoreByTab] = useState<Record<'all' | 'image' | 'video', boolean>>({
+    all: false,
+    image: false,
+    video: false,
+  });
+  const [loadedTabs, setLoadedTabs] = useState<Record<'all' | 'image' | 'video', boolean>>({
+    all: false,
+    image: false,
+    video: false,
+  });
+  const [loadingTab, setLoadingTab] = useState<'all' | 'image' | 'video' | null>(null);
+  const [isLoadingMoreTasks, setIsLoadingMoreTasks] = useState(false);
+  const [historyTab, setHistoryTab] = useState<'all' | 'image' | 'video'>('all');
+  const tasksList = tasksByTab[historyTab];
+  const hasMoreTasks = hasMoreByTab[historyTab];
+  const isLoadingTasks = loadingTab === historyTab;
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [view, setView] = useState<'studio' | 'history'>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -224,8 +292,16 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const submitAbortRef = useRef<AbortController | null>(null);
+  const preDispatchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingTaskIdRef = useRef<string | null>(null);
+  const generationRunIdRef = useRef<number>(0);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [cancelNotice, setCancelNotice] = useState<string | null>(null);
   const startFrameInputRef = useRef<HTMLInputElement>(null);
   const endFrameInputRef = useRef<HTMLInputElement>(null);
+  const promptTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const [isPromptExpanded, setIsPromptExpanded] = useState(false);
 
   // Custom dropdown states & refs
   const [showResolutionDropdown, setShowResolutionDropdown] = useState(false);
@@ -299,12 +375,12 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       {
         value: 'agnes-video-2.5',
         title: 'Amber 2.5',
-        badge: `${billingCosts.video['720p']?.[5] ?? 20}+ Cr`,
-        badgeColor: 'bg-amber-100 text-amber-800',
+        badge: `${billingCosts.video[videoQuality]?.[duration] ?? 20}`,
+        badgeColor: 'bg-slate-200 text-slate-700',
         description: 'Cinematic text-to-video & keyframe animation',
       },
     ],
-    [billingCosts]
+    [billingCosts, videoQuality, duration]
   );
 
   const imageModelOptions = useMemo<StudioModelOption[]>(
@@ -312,22 +388,22 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       {
         value: 'agnes-image-2.0-flash',
         title: 'Amber 2.0 Flash',
-        badge: `${billingCosts.image_models['agnes-image-2.0-flash'] ?? 4} Cr`,
-        badgeColor: 'bg-emerald-100 text-emerald-800',
+        badge: `${billingCosts.image_models['agnes-image-2.0-flash'] ?? 4}`,
+        badgeColor: 'bg-slate-200 text-slate-700',
         description: 'Fast text-to-image & photo editing',
       },
       {
         value: 'agnes-image-2.1-flash',
         title: 'Amber 2.1 Flash',
-        badge: `${billingCosts.image_models['agnes-image-2.1-flash'] ?? 6} Cr`,
-        badgeColor: 'bg-amber-100 text-amber-800',
+        badge: `${billingCosts.image_models['agnes-image-2.1-flash'] ?? 6}`,
+        badgeColor: 'bg-slate-200 text-slate-700',
         description: 'Enhanced detail for text-to-image',
       },
       {
         value: 'agnes-image-2.5-flash',
         title: 'Amber 2.5 Flash',
-        badge: `${billingCosts.image_models['agnes-image-2.5-flash'] ?? 10} Cr`,
-        badgeColor: 'bg-slate-900 text-amber-400',
+        badge: `${billingCosts.image_models['agnes-image-2.5-flash'] ?? 10}`,
+        badgeColor: 'bg-slate-900 text-white',
         description: 'Next-gen realism & complex scenes',
       },
     ],
@@ -361,6 +437,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       if (typeof window !== 'undefined') {
         localStorage.removeItem('user_profile');
         localStorage.removeItem('user_tasks');
+      localStorage.removeItem('user_task_counts');
         localStorage.removeItem('user_quota');
       }
 
@@ -369,7 +446,9 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       }
       return res;
     } catch (networkErr: any) {
-      console.error("Network or CORS error during apiFetch:", networkErr);
+      if (networkErr?.name !== 'AbortError') {
+        console.error("Network or CORS error during apiFetch:", networkErr);
+      }
       throw networkErr;
     }
   }, [activeApiUrl]);
@@ -430,6 +509,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
             setQuota(null);
             localStorage.removeItem('user_profile');
             localStorage.removeItem('user_tasks');
+      localStorage.removeItem('user_task_counts');
             localStorage.removeItem('user_quota');
           }
         } catch (e) {
@@ -438,6 +518,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
           setQuota(null);
           localStorage.removeItem('user_profile');
           localStorage.removeItem('user_tasks');
+      localStorage.removeItem('user_task_counts');
           localStorage.removeItem('user_quota');
         } finally {
           setAuthChecked(true);
@@ -459,29 +540,126 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
 
     return () => {
       if (wsRef.current) wsRef.current.close();
+      if (preDispatchTimerRef.current) clearTimeout(preDispatchTimerRef.current);
+      if (submitAbortRef.current) submitAbortRef.current.abort();
       window.removeEventListener('popstate', handlePopState);
     };
   }, [activeApiUrl, apiFetch]);
 
-  // Fetch tasks automatically when user is loaded
+  // Lazy-load tasks only when user opens the My Tasks tab (view === 'history')
   useEffect(() => {
-    if (user) {
-      fetchTasks();
+    if (user && view === 'history' && !loadedTabs[historyTab]) {
+      fetchTasks(true, historyTab);
     }
-  }, [user]);
+  }, [user, view, historyTab]);
 
+
+  const attachImageFile = useCallback((rawFile: File, slot: 'primary' | 'end' | 'auto' = 'primary') => {
+    const file = rawFile.name
+      ? rawFile
+      : new File([rawFile], `pasted-image-${Date.now()}.png`, {
+          type: rawFile.type || 'image/png',
+        });
+    const targetSlot =
+      slot === 'auto'
+        ? mode !== 'i2i' && imageFiles[mode] && !endImageFile
+          ? 'end'
+          : 'primary'
+        : slot;
+
+    if (targetSlot === 'end' && mode !== 'i2i') {
+      if (!imageFiles[mode]) {
+        setErrorMsg("Please upload a First Frame before adding a Last Frame.");
+        return;
+      }
+      const nextEndUrl = URL.createObjectURL(file);
+      setEndImageFile(file);
+      setEndImagePreview((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return nextEndUrl;
+      });
+      setErrorMsg(null);
+      return;
+    }
+
+    const nextPreviewUrl = URL.createObjectURL(file);
+    setImageFiles((prev) => ({ ...prev, [mode]: file }));
+    setImagePreviews((prev) => {
+      if (prev[mode]) URL.revokeObjectURL(prev[mode]!);
+      return { ...prev, [mode]: nextPreviewUrl };
+    });
+    setErrorMsg(null);
+  }, [mode, imageFiles, endImageFile]);
+
+  const handleClipboardImagePaste = useCallback((clipboardData: DataTransfer | null): boolean => {
+    if (!clipboardData) return false;
+    const items = clipboardData.items ? Array.from(clipboardData.items) : [];
+    for (const item of items) {
+      if (item.kind === 'file' && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          attachImageFile(file, 'auto');
+          return true;
+        }
+      }
+    }
+    const files = clipboardData.files ? Array.from(clipboardData.files) : [];
+    const imageClipboardFile = files.find((f) => f.type.startsWith('image/'));
+    if (imageClipboardFile) {
+      attachImageFile(imageClipboardFile, 'auto');
+      return true;
+    }
+    return false;
+  }, [attachImageFile]);
+
+  // Allow pasting screenshots / copied images anywhere on the Studio view
+  useEffect(() => {
+    if (typeof window === 'undefined' || view !== 'studio') return;
+    const onWindowPaste = (e: ClipboardEvent) => {
+      if (isSubmitting) return;
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest('form[data-studio-prompt-form="true"]')) return;
+      if (handleClipboardImagePaste(e.clipboardData)) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('paste', onWindowPaste);
+    return () => window.removeEventListener('paste', onWindowPaste);
+  }, [view, isSubmitting, handleClipboardImagePaste]);
+
+  // Auto-resize prompt textarea and switch cleanly to expanded pill layout when wrapping
+  useEffect(() => {
+    const el = promptTextareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const nextHeight = el.scrollHeight;
+    el.style.height = `${Math.min(nextHeight, 160)}px`;
+
+    if (!prompt) {
+      setIsPromptExpanded(false);
+    } else if (!isPromptExpanded && (prompt.includes('\n') || nextHeight > 44)) {
+      setIsPromptExpanded(true);
+    } else if (isPromptExpanded && !prompt.includes('\n') && prompt.length < 32 && nextHeight <= 40) {
+      setIsPromptExpanded(false);
+    }
+  }, [prompt, mode, isPromptExpanded, imagePreview, endImagePreview]);
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      const nextPreviewUrl = URL.createObjectURL(file);
-      setImageFiles(prev => ({ ...prev, [mode]: file }));
-      setImagePreviews(prev => {
-        if (prev[mode]) URL.revokeObjectURL(prev[mode]!);
-        return { ...prev, [mode]: nextPreviewUrl };
-      });
+      attachImageFile(e.target.files[0], 'primary');
     }
     e.target.value = '';
+  };
+
+  const openLocalImagePreview = (url: string, title: string) => {
+    setPreviewVideoError(false);
+    setPreviewTask({
+      status: 'completed',
+      task_type: 'image',
+      cloudinary_url: url,
+      prompt: title,
+      isLocalPreview: true,
+    });
   };
 
   const removeImage = () => {
@@ -519,19 +697,82 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     window.location.href = proxyUrl;
   };
 
-  const fetchTasks = async () => {
-    setIsLoadingTasks(tasksList.length === 0);
+  const mergeHeadTasks = (prev: any[], fresh: any[]) => {
+    const freshIds = new Set(fresh.map((t) => t.task_id || t.id));
+    return [...fresh, ...prev.filter((t) => !freshIds.has(t.task_id || t.id))];
+  };
+
+  const fetchTasks = async (
+    reset: boolean = true,
+    categoryOverride: 'all' | 'image' | 'video' = historyTab,
+    forceRefresh: boolean = false
+  ) => {
+    const currentList = tasksByTab[categoryOverride];
+    if (reset && !forceRefresh && loadedTabs[categoryOverride]) return;
+    if (!reset && (isLoadingMoreTasks || !hasMoreByTab[categoryOverride])) return;
+
+    const offset = reset ? 0 : currentList.length;
+    if (reset) {
+      setLoadingTab(categoryOverride);
+    } else {
+      setIsLoadingMoreTasks(true);
+    }
+
     try {
-      const res = await apiFetch('/tasks');
+      const params = new URLSearchParams({
+        limit: String(TASKS_BATCH_SIZE),
+        offset: String(offset),
+        category: categoryOverride,
+      });
+      const res = await apiFetch(`/tasks?${params.toString()}`);
       const data = await res.json();
       if (data.tasks) {
-        setTasksList(data.tasks);
-        localStorage.setItem('user_tasks', JSON.stringify(data.tasks));
+        if (data.counts) {
+          setTaskCounts(data.counts);
+          localStorage.setItem('user_task_counts', JSON.stringify(data.counts));
+        }
+        setHasMoreByTab((prev) => ({ ...prev, [categoryOverride]: Boolean(data.has_more) }));
+        setLoadedTabs((prev) =>
+          forceRefresh
+            ? { all: categoryOverride === 'all', image: categoryOverride === 'image', video: categoryOverride === 'video' }
+            : { ...prev, [categoryOverride]: true }
+        );
+
+        if (reset) {
+          setTasksByTab((prev) => ({ ...prev, [categoryOverride]: data.tasks }));
+          if (categoryOverride === 'all') {
+            localStorage.setItem('user_tasks', JSON.stringify(data.tasks.slice(0, TASKS_BATCH_SIZE)));
+          }
+        } else {
+          setTasksByTab((prev) => {
+            const existing = prev[categoryOverride];
+            const seen = new Set(existing.map((t) => t.task_id || t.id));
+            const next = [...existing];
+            for (const item of data.tasks) {
+              const id = item.task_id || item.id;
+              if (!seen.has(id)) {
+                seen.add(id);
+                next.push(item);
+              }
+            }
+            return { ...prev, [categoryOverride]: next };
+          });
+        }
       }
     } catch (err) {
       console.error("Failed to fetch tasks", err);
     } finally {
-      setIsLoadingTasks(false);
+      setLoadingTab((prev) => (prev === categoryOverride ? null : prev));
+      setIsLoadingMoreTasks(false);
+    }
+  };
+
+  const handleTasksScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 48) {
+      if (hasMoreTasks && !isLoadingMoreTasks && !isLoadingTasks) {
+        fetchTasks(false, historyTab);
+      }
     }
   };
 
@@ -548,6 +789,34 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       }
     } catch (err) {
       console.error("Failed to refresh profile", err);
+    }
+  };
+
+  const handleNewCreation = () => {
+    pendingTaskIdRef.current = null;
+    setSelectedTaskId(null);
+    setTaskId(null);
+    setTaskStatus('idle');
+    setIsSubmitting(false);
+    setVideoUrl(null);
+    setImageUrl(null);
+    setVideoError(false);
+    setErrorMsg(null);
+    setCancelNotice(null);
+    setProgressVal(0);
+    setProgressMsg('');
+    setMobileSidebarOpen(false);
+    handleBackToStudio();
+  };
+
+  const handleOpenMyTasks = () => {
+    setErrorMsg(null);
+    setView('history');
+    setMobileSidebarOpen(false);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('view', 'history');
+      window.history.pushState({}, '', url.toString());
     }
   };
 
@@ -568,12 +837,26 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
 
     const interval = setInterval(async () => {
       try {
-        const res = await apiFetch('/tasks');
+        const params = new URLSearchParams({
+          limit: String(TASKS_BATCH_SIZE),
+          offset: '0',
+          category: historyTab,
+        });
+        const res = await apiFetch(`/tasks?${params.toString()}`);
         if (res.ok) {
           const data = await res.json();
           if (data.tasks) {
-            setTasksList(data.tasks);
-            localStorage.setItem('user_tasks', JSON.stringify(data.tasks));
+            if (data.counts) {
+              setTaskCounts(data.counts);
+              localStorage.setItem('user_task_counts', JSON.stringify(data.counts));
+            }
+            setTasksByTab((prev) => ({
+              ...prev,
+              [historyTab]: mergeHeadTasks(prev[historyTab], data.tasks),
+            }));
+            if (historyTab === 'all') {
+              localStorage.setItem('user_tasks', JSON.stringify(data.tasks.slice(0, TASKS_BATCH_SIZE)));
+            }
 
             const targetId = selectedTaskId || taskId;
             if (targetId) {
@@ -664,7 +947,8 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       setImageUrl(null);
     }
 
-    // Switch view back to studio if on mobile/tablet and scroll to result
+    // Switch view back to studio and close mobile drawer on selection
+    setMobileSidebarOpen(false);
     setView('studio');
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
@@ -681,7 +965,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (mode !== 'i2v' && mode !== 'i2i' && !prompt.trim()) {
+    if (mode !== 'i2v' && !prompt.trim()) {
       setErrorMsg("Please enter a prompt.");
       return;
     }
@@ -689,8 +973,8 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       setErrorMsg("Please upload a First Frame before adding a Last Frame.");
       return;
     }
-    if ((mode === 'i2v' || mode === 'i2i') && !imageFile) {
-      setErrorMsg(mode === 'i2v' ? "Please upload a First Frame image." : "Please upload a reference image.");
+    if (mode === 'i2v' && !imageFile) {
+      setErrorMsg("Please upload a First Frame image.");
       return;
     }
     
@@ -702,14 +986,33 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     }
     
     setErrorMsg(null);
+    setCancelNotice(null);
+    setIsCancelling(false);
     setSelectedTaskId(null);
+    setTaskId(null);
     setIsSubmitting(true);
     setTaskStatus('idle');
     setVideoUrl(null);
     setImageUrl(null);
     setVideoError(false);
     setProgressVal(0);
-    setProgressMsg('Submitting task...');
+    setProgressMsg('Preparing generation...');
+
+    const runId = ++generationRunIdRef.current;
+    const clientTaskId =
+      typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function'
+        ? Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('')
+        : `${Date.now().toString(16)}${Math.floor(Math.random() * 0xffff).toString(16).padStart(4, '0')}`.slice(0, 16);
+    pendingTaskIdRef.current = clientTaskId;
+
+    if (preDispatchTimerRef.current) {
+      clearTimeout(preDispatchTimerRef.current);
+      preDispatchTimerRef.current = null;
+    }
+    if (submitAbortRef.current) {
+      submitAbortRef.current.abort();
+      submitAbortRef.current = null;
+    }
 
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
       setTimeout(() => {
@@ -726,7 +1029,14 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
 
     const form = new FormData();
     const isKeyframeVideo = mode !== 'i2i' && Boolean(imageFile && endImageFile);
-    const requestMode = isKeyframeVideo ? 'keyframes' : mode;
+    const requestMode =
+      mode === 'i2i'
+        ? imageFile
+          ? 'i2i'
+          : 't2i'
+        : isKeyframeVideo
+          ? 'keyframes'
+          : mode;
     form.append('mode', requestMode);
     if (prompt.trim()) form.append('prompt', prompt);
     if (mode !== 'i2i') {
@@ -744,6 +1054,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     form.append('aspect_ratio', aspectVal);
     form.append('aspect', aspectVal);
     form.append('ratio', aspectVal);
+    form.append('client_task_id', clientTaskId);
     if (imageFile) form.append('reference_image', imageFile);
     if (isKeyframeVideo && endImageFile) {
       form.append('end_frame_image', endImageFile);
@@ -755,12 +1066,26 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     }
 
     try {
+      // Brief pre-flight window so accidental taps can cancel with zero API call or credit hold
+      await new Promise<void>((resolve) => {
+        preDispatchTimerRef.current = setTimeout(() => {
+          preDispatchTimerRef.current = null;
+          resolve();
+        }, 1500);
+      });
+      if (generationRunIdRef.current !== runId) return;
+
+      const controller = new AbortController();
+      submitAbortRef.current = controller;
+
       if (mode === 'i2i') {
         setProgressMsg('Generating image...');
         const res = await apiFetch('/tasks/image', {
           method: 'POST',
-          body: form
+          body: form,
+          signal: controller.signal,
         });
+        if (generationRunIdRef.current !== runId) return;
         
         if (res.status === 401) {
           setErrorMsg("Your session has expired. Please sign in again.");
@@ -770,6 +1095,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
         }
 
         const data = await res.json();
+        if (generationRunIdRef.current !== runId) return;
         if (!res.ok) {
           const errCode = data?.data?.error_code;
           const msg = data.message || data.detail || (typeof data.data === 'string' ? data.data : "Failed to generate image");
@@ -784,18 +1110,22 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
         }
         
         if (data.ok) {
+          pendingTaskIdRef.current = null;
           if (data.format === 'url') setImageUrl(data.url);
           else if (data.format === 'b64') setImageUrl(`data:image/${data.ext || 'png'};base64,${data.base64}`);
           setTaskStatus('completed');
           setIsSubmitting(false);
-          fetchTasks(); // Refresh sidebar tasks
+          fetchTasks(true, historyTab, true); // Refresh sidebar tasks
           refreshProfile(); // Update daily credit count
         }
       } else {
+        setProgressMsg('Submitting task...');
         const res = await apiFetch('/tasks/simple', {
           method: 'POST',
-          body: form
+          body: form,
+          signal: controller.signal,
         });
+        if (generationRunIdRef.current !== runId) return;
         
         if (res.status === 401) {
           setErrorMsg("Your session has expired. Please sign in again.");
@@ -805,6 +1135,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
         }
 
         const data = await res.json();
+        if (generationRunIdRef.current !== runId) return;
         if (!res.ok) {
           const errCode = data?.data?.error_code;
           const msg = data.message || data.detail || (typeof data.data === 'string' ? data.data : "Failed to submit task");
@@ -819,15 +1150,78 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
         }
         
         if (data.ok && data.task_id) {
+          pendingTaskIdRef.current = data.task_id;
           setTaskId(data.task_id);
           connectWebSocket(data.task_id);
           refreshProfile();
         }
       }
     } catch (err: any) {
+      if (err?.name === 'AbortError' || generationRunIdRef.current !== runId) {
+        return;
+      }
+      pendingTaskIdRef.current = null;
       setErrorMsg(err.message || "An error occurred");
       setIsSubmitting(false);
       setTaskStatus('failed');
+    } finally {
+      if (submitAbortRef.current && generationRunIdRef.current === runId) {
+        submitAbortRef.current = null;
+      }
+    }
+  };
+
+  const handleCancelGeneration = async () => {
+    if (isCancelling) return;
+    const activeId = taskId || pendingTaskIdRef.current;
+    const wasQueuedLocally = preDispatchTimerRef.current !== null;
+    generationRunIdRef.current += 1;
+
+    if (preDispatchTimerRef.current) {
+      clearTimeout(preDispatchTimerRef.current);
+      preDispatchTimerRef.current = null;
+    }
+    if (submitAbortRef.current) {
+      submitAbortRef.current.abort();
+      submitAbortRef.current = null;
+    }
+    if (wsRef.current) {
+      wsRef.current.close();
+      wsRef.current = null;
+    }
+
+    if (wasQueuedLocally || !activeId) {
+      pendingTaskIdRef.current = null;
+      setIsSubmitting(false);
+      setTaskStatus('idle');
+      setTaskId(null);
+      setProgressVal(0);
+      setProgressMsg('');
+      setCancelNotice('Generation cancelled — no credits were used.');
+      return;
+    }
+
+    setIsCancelling(true);
+    setProgressMsg('Cancelling & refunding credits...');
+    let noticeMsg = 'Generation cancelled — held credits refunded.';
+    try {
+      const stopRes = await apiFetch(`/tasks/${activeId}/stop`, { method: 'POST' }, true);
+      if (stopRes.status === 400) {
+        noticeMsg = 'Generation had already completed — check My Tasks.';
+      }
+    } catch (err) {
+      console.warn('Cancel stop request warning:', err);
+    } finally {
+      pendingTaskIdRef.current = null;
+      setIsCancelling(false);
+      setIsSubmitting(false);
+      setTaskStatus('idle');
+      setTaskId(null);
+      setProgressVal(0);
+      setProgressMsg('');
+      setCancelNotice(noticeMsg);
+      await refreshProfile();
+      fetchTasks(true, historyTab, true);
     }
   };
 
@@ -844,6 +1238,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     wsRef.current = ws;
 
     ws.onmessage = (e) => {
+      if (wsRef.current !== ws) return;
       let msg: any;
       try {
         msg = JSON.parse(e.data);
@@ -861,14 +1256,28 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
         setVideoError(false);
         setIsSubmitting(false);
         
-        // Fetch fresh tasks and update video URL if task record has direct CDN URL
-        apiFetch('/tasks').then(async (res) => {
+        // Fetch fresh top batch and update video URL if task record has direct CDN URL
+        apiFetch(`/tasks?limit=${TASKS_BATCH_SIZE}&offset=0&category=${historyTab}`).then(async (res) => {
           try {
             if (res.ok) {
               const data = await res.json();
               if (data.tasks) {
-                setTasksList(data.tasks);
-                localStorage.setItem('user_tasks', JSON.stringify(data.tasks));
+                if (data.counts) {
+                  setTaskCounts(data.counts);
+                  localStorage.setItem('user_task_counts', JSON.stringify(data.counts));
+                }
+                setTasksByTab((prev) => ({
+                  ...prev,
+                  [historyTab]: mergeHeadTasks(prev[historyTab], data.tasks),
+                }));
+                setLoadedTabs((prev) => ({
+                  all: historyTab === 'all',
+                  image: historyTab === 'image',
+                  video: historyTab === 'video',
+                }));
+                if (historyTab === 'all') {
+                  localStorage.setItem('user_tasks', JSON.stringify(data.tasks.slice(0, TASKS_BATCH_SIZE)));
+                }
                 const match = data.tasks.find((t: any) => (t.task_id || t.id) === id);
                 if (match) {
                   const cdnUrl = match.video_url || match.cloudinary_url || match.url;
@@ -889,13 +1298,14 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
         setTaskStatus('failed');
         setErrorMsg('Video generation failed. Any held credits were refunded.');
         setIsSubmitting(false);
-        fetchTasks(); // Refresh sidebar tasks
+        fetchTasks(true, historyTab, true); // Refresh sidebar tasks
         refreshProfile(); // Reflect refunded quota/credits
         ws.close();
       }
     };
 
     ws.onclose = (e) => {
+      if (wsRef.current !== ws) return;
       if (e.code === 4001) {
         setErrorMsg("Authentication failed. Please log in again.");
         setIsSubmitting(false);
@@ -924,6 +1334,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       document.cookie = "user_avatar=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;";
       localStorage.removeItem('user_profile');
       localStorage.removeItem('user_tasks');
+      localStorage.removeItem('user_task_counts');
       localStorage.removeItem('user_quota');
       localStorage.removeItem('ai_credits_display');
       window.location.reload();
@@ -949,7 +1360,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
 
   const isGenerateDisabled = isSubmitting || 
     isLimitHit ||
-    (!prompt.trim() && !imageFile) ||
+    (mode === 'i2i' ? !prompt.trim() : (!prompt.trim() && !imageFile)) ||
     (mode !== 'i2i' && Boolean(endImageFile) && !imageFile);
 
   const activeModelOptions = isVideoMode ? videoModelOptions : imageModelOptions;
@@ -960,11 +1371,13 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
 
   const imageTasks = useMemo(() => tasksList.filter(isImageTask), [tasksList]);
   const videoTasks = useMemo(() => tasksList.filter((t) => !isImageTask(t)), [tasksList]);
-  const displayedTasks = historyTab === 'image' ? imageTasks : videoTasks;
+  const totalAllTasks = Math.max(taskCounts.all, tasksList.length);
+  const totalImageTasks = Math.max(taskCounts.image, imageTasks.length);
+  const totalVideoTasks = Math.max(taskCounts.video, videoTasks.length);
+  const displayedTasks = historyTab === 'all' ? tasksList : historyTab === 'image' ? imageTasks : videoTasks;
 
-  const hasUserHistory = Boolean(user && tasksList.length > 0);
   const hasActiveOutput = isSubmitting || taskStatus === 'running' || (taskStatus === 'completed' && Boolean(videoUrl || imageUrl));
-  const showStudioPanels = hasUserHistory || hasActiveOutput;
+  const showStudioPanels = hasActiveOutput;
 
   // Revoke any active object URLs on unmount to avoid blob memory leaks
   const previewUrlsRef = useRef<{ previews: Record<string, string | null>; end: string | null }>({
@@ -993,146 +1406,219 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     typeof window !== 'undefined' ? window.location.origin + '/ai-studio' : 'http://localhost:4321/ai-studio'
   )}`;
 
-  return (
-    <div className={`flex flex-col lg:flex-row gap-4 w-full min-h-0 text-slate-900 ${
-      view === 'history' ? 'h-[calc(100vh-120px)] lg:h-full' : 'h-auto lg:h-full lg:overflow-hidden'
-    }`}>
+  const activeQuickPrompts = isVideoMode ? QUICK_PROMPTS.video : QUICK_PROMPTS.image;
 
-      {/* MAIN STUDIO COLUMN: Preview Canvas (only when signed-in user has history or active output) + Command Deck */}
-      <div className={`${
-        view === 'history' ? 'hidden' : 'flex'
-      } lg:flex flex-1 min-w-0 min-h-0 lg:h-full flex-col ${
-        !showStudioPanels ? 'justify-center items-center gap-7 py-8 lg:py-0' : 'gap-3'
-      }`}>
+  const renderModelOptionsList = () =>
+    activeModelOptions.map((opt) => {
+      const isSelected = activeModelValue === opt.value;
+      return (
+        <button
+          key={opt.value}
+          role="option"
+          aria-selected={isSelected}
+          type="button"
+          onClick={() => {
+            if (isVideoMode) {
+              setVideoModel(opt.value as any);
+            } else {
+              setImageModel(opt.value as any);
+            }
+            setShowModelDropdown(false);
+          }}
+          className={`w-full text-left px-3.5 py-3 md:py-2.5 min-h-[44px] transition-all border-b border-slate-100 last:border-0 flex flex-col gap-1 cursor-pointer ${
+            isSelected
+              ? 'bg-slate-100 text-slate-950'
+              : 'bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 w-full min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className={`text-[11px] truncate ${
+                  isSelected ? 'font-black text-slate-950' : 'font-bold text-slate-800'
+                }`}
+              >
+                {opt.title}
+              </span>
+              <span className="inline-flex items-center gap-1 text-xs font-black px-2 py-0.5 rounded-md shrink-0 bg-slate-200 text-slate-800">
+                <span>{opt.badge}</span>
+                <CreditIcon className="w-3.5 h-3.5 shrink-0" />
+              </span>
+            </div>
+            {isSelected && <Check className="w-3.5 h-3.5 text-slate-900 shrink-0" />}
+          </div>
+          <p className="text-[10px] font-semibold w-full leading-snug text-slate-500">
+            {opt.description}
+          </p>
+        </button>
+      );
+    });
 
-        {/* TOP: Visualization Viewport */}
-        {showStudioPanels && (
-          <div ref={viewportRef} className="flex-1 min-h-[260px] sm:min-h-[320px] lg:min-h-0 bg-white rounded-[1.5rem] border border-slate-300 overflow-hidden relative flex flex-col justify-center items-center p-4 sm:p-6 shadow-sm">
-            {errorMsg && (
-              <div className="absolute top-4 left-4 right-4 bg-red-50 border border-red-200 text-red-700 px-4 py-2.5 rounded-xl flex items-center gap-3 z-20 shadow-sm">
-                <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
-                <p className="text-xs font-semibold flex-1">{errorMsg}</p>
-                <button type="button" onClick={() => setErrorMsg(null)} className="text-red-400 hover:text-red-700 p-1 cursor-pointer">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+  const renderSidebarContent = (isMobileDrawer: boolean) => {
+    const isCollapsed = !isMobileDrawer && !sidebarOpen;
+
+    return (
+      <div className="flex flex-col h-full bg-white text-slate-900 select-none">
+        {/* Sidebar Top Bar */}
+        <div className={`pt-4 pb-3.5 flex items-center border-b border-slate-200 ${
+          isCollapsed ? 'px-2 justify-center' : 'px-4 justify-between gap-2'
+        }`}>
+          {!isCollapsed && (
+            <a href="/" className="flex items-center min-w-0 shrink">
+              <span className="text-[22px] leading-none font-black tracking-tighter uppercase font-display text-slate-950 whitespace-nowrap">
+                Amberly <span className="text-amber-600">Digital</span>
+              </span>
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (isMobileDrawer) {
+                setMobileSidebarOpen(false);
+              } else {
+                setSidebarOpen((prev) => !prev);
+              }
+            }}
+            title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="p-2 rounded-lg text-slate-500 hover:text-slate-950 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+          >
+            <PanelLeft className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Primary Studio Navigation Tabs */}
+        <div className={`p-3 space-y-1.5 flex-1 ${isCollapsed ? 'flex flex-col items-center px-2' : ''}`}>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('i2i');
+              setErrorMsg(null);
+              if (selectedTaskId) {
+                handleNewCreation();
+              } else {
+                setMobileSidebarOpen(false);
+                handleBackToStudio();
+              }
+            }}
+            title="Image Studio"
+            aria-label="Image Studio"
+            className={`rounded-xl text-xs font-bold flex items-center transition-all cursor-pointer ${
+              isCollapsed
+                ? 'w-11 h-11 justify-center p-0'
+                : 'w-full px-3 py-2.5 justify-between gap-2'
+            } ${
+              view === 'studio' && !isVideoMode
+                ? 'bg-slate-100 text-slate-950 border border-slate-300 shadow-2xs'
+                : 'text-slate-600 hover:text-slate-950 hover:bg-slate-50 border border-transparent'
+            }`}
+          >
+            <span className={`flex items-center min-w-0 ${isCollapsed ? 'justify-center' : 'gap-2.5'}`}>
+              <ImageIcon className={`w-4 h-4 shrink-0 ${view === 'studio' && !isVideoMode ? 'text-slate-950' : 'text-slate-400'}`} />
+              {!isCollapsed && <span className="truncate">Image Studio</span>}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMode('i2v');
+              setErrorMsg(null);
+              if (selectedTaskId) {
+                handleNewCreation();
+              } else {
+                setMobileSidebarOpen(false);
+                handleBackToStudio();
+              }
+            }}
+            title="Video Studio"
+            aria-label="Video Studio"
+            className={`rounded-xl text-xs font-bold flex items-center transition-all cursor-pointer ${
+              isCollapsed
+                ? 'w-11 h-11 justify-center p-0'
+                : 'w-full px-3 py-2.5 justify-between gap-2'
+            } ${
+              view === 'studio' && isVideoMode
+                ? 'bg-slate-100 text-slate-950 border border-slate-300 shadow-2xs'
+                : 'text-slate-600 hover:text-slate-950 hover:bg-slate-50 border border-transparent'
+            }`}
+          >
+            <span className={`flex items-center min-w-0 ${isCollapsed ? 'justify-center' : 'gap-2.5'}`}>
+              <Video className={`w-4 h-4 shrink-0 ${view === 'studio' && isVideoMode ? 'text-slate-950' : 'text-slate-400'}`} />
+              {!isCollapsed && <span className="truncate">Video Studio</span>}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenMyTasks}
+            title="My Tasks"
+            aria-label="My Tasks"
+            className={`rounded-xl text-xs font-bold flex items-center transition-all cursor-pointer ${
+              isCollapsed
+                ? 'w-11 h-11 justify-center p-0'
+                : 'w-full px-3 py-2.5 justify-between gap-2'
+            } ${
+              view === 'history'
+                ? 'bg-slate-100 text-slate-950 border border-slate-300 shadow-2xs'
+                : 'text-slate-600 hover:text-slate-950 hover:bg-slate-50 border border-transparent'
+            }`}
+          >
+            <span className={`flex items-center min-w-0 ${isCollapsed ? 'justify-center' : 'gap-2.5'}`}>
+              <History className={`w-4 h-4 shrink-0 ${view === 'history' ? 'text-slate-950' : 'text-slate-400'}`} />
+              {!isCollapsed && <span className="truncate">My Tasks</span>}
+            </span>
+            {!isCollapsed && user && totalAllTasks > 0 && (
+              <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-slate-200/80 text-slate-700 shrink-0">
+                {totalAllTasks}
+              </span>
             )}
+          </button>
 
-            {isSubmitting || taskStatus === 'running' ? (
-              <div className="flex flex-col items-center justify-center max-w-sm text-center">
-                <div className="relative mb-6">
-                  <Loader2 className="w-14 h-14 text-amber-500 animate-spin stroke-[1.5]" />
-                  <div className="absolute inset-0 bg-amber-500/10 rounded-full blur-xl animate-pulse" />
-                </div>
-                <span className="text-[10px] font-black text-slate-800 uppercase tracking-[0.4em] animate-pulse">
-                  {progressMsg || 'Sending to AI Service'}
-                </span>
-                {progressVal > 0 && (
-                  <div className="w-48 mt-4">
-                    <div className="flex justify-between text-[9px] font-black text-amber-600 uppercase tracking-widest mb-1.5">
-                      <span>Progress</span>
-                      <span>{progressVal.toFixed(0)}%</span>
-                    </div>
-                    <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
-                      <div
-                        className="h-full bg-gradient-to-r from-amber-500 to-amber-300 transition-all duration-300 ease-out rounded-full"
-                        style={{ width: `${progressVal}%` }}
-                      />
-                    </div>
+          <a
+            href="/pricing"
+            title="Plans & Credits"
+            aria-label="Plans & Credits"
+            className={`rounded-xl text-xs font-bold text-slate-600 hover:text-slate-950 hover:bg-slate-50 flex items-center transition-all ${
+              isCollapsed
+                ? 'w-11 h-11 justify-center p-0'
+                : 'w-full px-3 py-2.5 justify-between gap-2'
+            }`}
+          >
+            <span className={`flex items-center min-w-0 ${isCollapsed ? 'justify-center' : 'gap-2.5'}`}>
+              <CreditCard className="w-4 h-4 text-slate-400 shrink-0" />
+              {!isCollapsed && <span className="truncate">Plans &amp; Credits</span>}
+            </span>
+            {!isCollapsed && <Crown className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
+          </a>
+        </div>
+
+        {/* Sidebar Bottom Account Footer */}
+        <div className={`border-t border-slate-200 bg-slate-50 ${isCollapsed ? 'p-2 flex justify-center' : 'p-3'}`}>
+          {user ? (
+            isCollapsed ? (
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                title={`${user.name || 'User'} · ${totalCredits} credits`}
+                className="p-1 rounded-full hover:bg-slate-200/70 transition-colors cursor-pointer"
+              >
+                {user.avatar && !avatarError ? (
+                  <img
+                    src={user.avatar}
+                    alt={user.name || 'User'}
+                    referrerPolicy="no-referrer"
+                    onError={() => setAvatarError(true)}
+                    className="w-8 h-8 rounded-full object-cover border border-slate-200"
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-xs">
+                    {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
                   </div>
                 )}
-                <p className="mt-4 text-[9px] text-slate-400 font-bold uppercase tracking-widest animate-pulse">
-                  Please do not close this window
-                </p>
-              </div>
-            ) : taskStatus === 'completed' && (videoUrl || imageUrl) ? (
-              <div className="h-full w-full flex flex-col justify-center items-center">
-                <div className="w-full max-w-4xl h-full max-h-[65vh] flex flex-col items-center justify-center relative rounded-2xl overflow-hidden bg-slate-50 border border-slate-100 group">
-                  {videoUrl ? (
-                    <div className="relative w-full h-full flex items-center justify-center bg-black/5">
-                      {videoError && (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/85 backdrop-blur-md z-20 text-white p-6 text-center gap-3">
-                          <AlertCircle className="w-10 h-10 text-amber-500 mb-1" />
-                          <h4 className="text-sm font-black uppercase tracking-wider text-white">Video Stream Buffering</h4>
-                          <p className="text-xs text-slate-300 max-w-xs">
-                            The video stream is still processing or loading. Click reload to refresh the player.
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setVideoError(false);
-                              setVideoUrl(prev => {
-                                if (!prev) return prev;
-                                const clean = prev.split('?retry=')[0];
-                                return `${clean}?retry=${Date.now()}`;
-                              });
-                            }}
-                            className="mt-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs px-4 py-2 rounded-xl transition-all flex items-center gap-2 cursor-pointer shadow-md"
-                          >
-                            <RefreshCw className="w-4 h-4" />
-                            <span>Reload Video</span>
-                          </button>
-                        </div>
-                      )}
-
-                      <video
-                        key={videoUrl}
-                        src={videoUrl}
-                        controls
-                        autoPlay
-                        muted
-                        loop
-                        playsInline
-                        preload="auto"
-                        onError={() => {
-                          console.warn("Video stream load error", videoUrl);
-                          setVideoError(true);
-                        }}
-                        className="w-full h-full object-contain"
-                      />
-                    </div>
-                  ) : (
-                    <img
-                      src={imageUrl || ''}
-                      alt="Generated design"
-                      className="w-full h-full object-contain"
-                    />
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => handleDownload(videoUrl || imageUrl || '')}
-                    className="absolute top-3 right-3 bg-slate-900/80 hover:bg-slate-950 text-white p-2.5 rounded-xl shadow-md backdrop-blur-md transition-all flex items-center gap-1.5 text-xs font-black uppercase tracking-wider cursor-pointer z-10 hover:scale-[1.03] active:scale-95"
-                    title="Download Result"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span className="hidden sm:inline">Download</span>
-                  </button>
-                </div>
-              </div>
+              </button>
             ) : (
-              <div className="text-center max-w-sm px-4 flex flex-col items-center">
-                <div className="w-16 h-16 bg-slate-50 rounded-[20px] flex items-center justify-center mx-auto mb-4 border border-slate-100 shadow-inner">
-                  <LayoutDashboard className="w-7 h-7 text-slate-400" />
-                </div>
-                <h3 className="text-base sm:text-lg font-black text-slate-800 uppercase tracking-tighter">
-                  {isVideoMode ? 'Video Studio Ready' : 'Image Studio Ready'}
-                </h3>
-                <p className="text-slate-400 text-xs font-semibold mt-2 leading-relaxed max-w-xs">
-                  {currentModeInfo.hoverText}. Upload a reference frame below and describe your scene.
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Hero allowance headline + signed-in compact badge + inline error when Studio/My Tasks panels are hidden */}
-        {!showStudioPanels && (() => {
-          const firstName = (user?.name || 'Creator').trim().split(' ')[0];
-          return (
-          <div className="w-full max-w-4xl flex flex-col gap-5 mb-1">
-            {user && (
-              <div className="flex items-center justify-between px-4 py-2 bg-white border border-slate-200 rounded-2xl shadow-xs max-w-md mx-auto w-full gap-3">
+              <div className="flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
                   {user.avatar && !avatarError ? (
                     <img
@@ -1140,145 +1626,583 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                       alt={user.name || 'User'}
                       referrerPolicy="no-referrer"
                       onError={() => setAvatarError(true)}
-                      className="w-7 h-7 rounded-full object-cover border border-slate-200 shrink-0"
+                      className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
                     />
                   ) : (
-                    <div className="w-7 h-7 rounded-full bg-amber-500/10 text-amber-600 flex items-center justify-center font-bold text-xs shrink-0">
+                    <div className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-xs shrink-0">
                       {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
                     </div>
                   )}
-                  <span className="text-slate-800 text-xs font-bold truncate">{user.name}</span>
-                  <div className="inline-flex items-center gap-1 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md shrink-0">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-amber-900">
-                      {totalCredits} Credits
-                    </span>
-                    <a
-                      href="/pricing"
-                      title="Get more credits"
-                      aria-label="Get more credits"
-                      className="w-4 h-4 rounded bg-slate-900 hover:bg-amber-500 text-white hover:text-slate-950 flex items-center justify-center transition-colors"
-                    >
-                      <Plus className="w-3 h-3" />
-                    </a>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-900 truncate">{user.name}</p>
+                    <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                      {quota?.plan === 'pro' ? 'Pro' : 'Free'}
+                    </p>
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={handleLogout}
-                  className="text-[10px] font-black text-slate-500 hover:text-slate-800 uppercase tracking-wider transition-colors cursor-pointer shrink-0"
+                  onClick={() => setShowSignOutModal(true)}
+                  title="Sign Out"
+                  aria-label="Sign Out"
+                  className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 transition-colors cursor-pointer shrink-0"
                 >
-                  Sign Out
+                  <LogOut className="w-4 h-4" />
                 </button>
               </div>
-            )}
+            )
+          ) : isCollapsed ? (
+            <a
+              href={googleAuthUrl}
+              title="Sign In"
+              aria-label="Sign In"
+              className="w-10 h-10 rounded-xl bg-slate-950 hover:bg-slate-800 text-white flex items-center justify-center transition-colors shadow-xs"
+            >
+              <LogIn className="w-4 h-4" />
+            </a>
+          ) : (
+            <a
+              href={googleAuthUrl}
+              className="w-full py-2.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-colors shadow-xs"
+            >
+              <GoogleLogo />
+              <span>Sign In</span>
+            </a>
+          )}
+        </div>
+      </div>
+    );
+  };
 
-            <div className="text-center px-3 space-y-3.5">
-              <h1 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-black font-display uppercase text-slate-900 leading-[1.15] tracking-normal">
-                {user ? (
-                  <>
-                    {totalCredits} <span className="text-amber-500">CREDITS</span> AVAILABLE
-                  </>
-                ) : (
-                  <>
-                    30 <span className="text-amber-500">FREE AI CREDITS</span> ON SIGN UP
-                  </>
-                )}
-              </h1>
-              <p className="text-sm sm:text-base text-slate-500 font-medium max-w-2xl mx-auto leading-relaxed">
-                {user ? (
-                  totalCredits < estimatedCredits ? (
-                    <>
-                      You have {totalCredits} credits left, {firstName}, and this setting needs {estimatedCredits} credits.{' '}
-                      <a
-                        href="/pricing"
-                        className="font-bold text-amber-600 underline underline-offset-4 hover:text-amber-700"
+  return (
+    <div className="flex w-full h-full min-h-0 flex-1 overflow-hidden text-slate-900 bg-white">
+      {/* DESKTOP LEFT SIDEBAR (expands to 272px, collapses to 68px icon rail) */}
+      <aside
+        className={`hidden lg:flex shrink-0 h-full border-r border-slate-200 flex-col overflow-hidden bg-white relative z-20 transition-all duration-200 ${
+          sidebarOpen ? 'w-[272px]' : 'w-[68px]'
+        }`}
+      >
+        {renderSidebarContent(false)}
+      </aside>
+
+      {/* MOBILE LEFT SIDEBAR DRAWER */}
+      <AnimatePresence>
+        {mobileSidebarOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden flex">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setMobileSidebarOpen(false)}
+              className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs"
+            />
+            <motion.aside
+              initial={{ x: -280 }}
+              animate={{ x: 0 }}
+              exit={{ x: -280 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+              className="relative z-10 w-[280px] max-w-[85vw] h-full border-r border-slate-200 bg-white shadow-2xl"
+            >
+              {renderSidebarContent(true)}
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* MAIN STUDIO CANVAS (White background with mobile bottom-up / desktop centered Amber ambient gradient) */}
+      <div className="flex-1 min-w-0 h-full min-h-0 flex flex-col relative overflow-x-hidden overflow-y-auto lg:overflow-hidden bg-white">
+        <div
+          aria-hidden="true"
+          className="lg:hidden pointer-events-none absolute inset-x-0 bottom-0 h-[62%] z-0"
+          style={{
+            background:
+              'radial-gradient(120% 85% at 50% 100%, rgba(245, 158, 11, 0.34) 0%, rgba(251, 191, 36, 0.18) 42%, rgba(254, 243, 199, 0.08) 68%, rgba(255, 255, 255, 0) 100%)',
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="hidden lg:block pointer-events-none absolute inset-0 z-0"
+          style={{
+            background:
+              'radial-gradient(65% 55% at 50% 50%, rgba(245, 158, 11, 0.34) 0%, rgba(251, 191, 36, 0.18) 42%, rgba(254, 243, 199, 0.08) 68%, rgba(255, 255, 255, 0) 100%)',
+          }}
+        />
+        {/* Minimal Studio Top Bar (use div instead of header so global scroll-reveal CSS does not hide it) */}
+        <div className="shrink-0 px-3.5 sm:px-6 py-3 sm:py-3.5 flex items-center justify-between gap-2 relative z-30 border-b border-slate-100 bg-white/90 backdrop-blur-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(true)}
+              aria-label="Open studio sidebar"
+              className="lg:hidden p-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 cursor-pointer shrink-0"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            {user ? (
+              <div
+                className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-slate-950 shadow-2xs"
+                title="Available credits"
+              >
+                <span className="text-sm sm:text-lg font-black tracking-tight tabular-nums leading-none">
+                  {totalCredits}
+                </span>
+                <CreditIcon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+              </div>
+            ) : (
+              <a
+                href={googleAuthUrl}
+                className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-950 text-[11px] sm:text-xs font-bold transition-colors shadow-2xs"
+              >
+                <GoogleLogo />
+                <span>Sign In</span>
+              </a>
+            )}
+            <a
+              href="/pricing"
+              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-slate-950 hover:bg-slate-800 text-white text-[11px] sm:text-xs font-black uppercase tracking-wider transition-colors shadow-xs"
+            >
+              <Crown className="w-3.5 h-3.5 shrink-0" />
+              <span>{quota?.plan === 'pro' ? 'Pro Plan' : 'Upgrade'}</span>
+            </a>
+          </div>
+        </div>
+
+        {/* MY TASKS CARD GALLERY VIEW */}
+        {view === 'history' ? (
+          <div
+            onScroll={handleTasksScroll}
+            className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-8 py-6 w-full max-w-6xl mx-auto"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200">
+              <div>
+                <h1 className="text-2xl sm:text-3xl font-black font-display uppercase text-slate-950 tracking-tight">
+                  My Tasks{user && totalAllTasks > 0 ? ` (${totalAllTasks})` : ''}
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
+                  Browse your generated images and videos. Click any card to view or download.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2.5 flex-wrap">
+                {user && (
+                  <div role="tablist" aria-label="Task category filter" className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200">
+                    {(
+                      [
+                        { id: 'all', label: 'All', count: totalAllTasks },
+                        { id: 'image', label: 'Images', count: totalImageTasks },
+                        { id: 'video', label: 'Videos', count: totalVideoTasks },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={historyTab === tab.id}
+                        onClick={() => {
+                          setHistoryTab(tab.id);
+                          if (!loadedTabs[tab.id]) {
+                            fetchTasks(true, tab.id);
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                          historyTab === tab.id
+                            ? 'bg-white text-slate-950 shadow-xs border border-slate-200'
+                            : 'text-slate-600 hover:text-slate-950'
+                        }`}
                       >
-                        Get more credits
-                      </a>{' '}
-                      or choose a lighter preset below.
-                    </>
-                  ) : (
-                    `Welcome back, ${firstName}! You have ${totalCredits} credits ready — every model, resolution, and duration is unlocked.`
-                  )
-                ) : (
-                  <>
-                    <a
-                      href={googleAuthUrl}
-                      className="font-bold text-slate-900 underline decoration-amber-500 decoration-2 underline-offset-4 hover:text-amber-600 transition-colors cursor-pointer"
-                    >
-                      Sign in now &amp; get started
-                    </a>{' '}
-                    — get 30 free credits on sign up and generate across any Amber image or video model.
-                  </>
+                        <span>{tab.label}</span>
+                        {loadedTabs[tab.id] || totalAllTasks > 0 ? (
+                          <span className="text-[10px] font-black text-slate-500">{tab.count}</span>
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
                 )}
-              </p>
+
+                {user && (
+                  <button
+                    type="button"
+                    onClick={() => fetchTasks(true, historyTab, true)}
+                    disabled={isLoadingTasks}
+                    className="p-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 transition-colors disabled:opacity-50 cursor-pointer"
+                    title="Refresh My Tasks"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${isLoadingTasks ? 'animate-spin' : ''}`} />
+                  </button>
+                )}
+              </div>
             </div>
 
-            {errorMsg && (
-              <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2.5 rounded-xl flex items-center gap-3 shadow-xs">
-                <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
-                <p className="text-xs font-semibold flex-1">{errorMsg}</p>
-                <button type="button" onClick={() => setErrorMsg(null)} className="text-red-400 hover:text-red-700 p-1 cursor-pointer">
-                  <X className="w-4 h-4" />
-                </button>
+            {!authChecked ? (
+              <div className="py-24 flex flex-col items-center justify-center gap-3 text-slate-400">
+                <Loader2 className="w-8 h-8 animate-spin text-slate-500" />
+                <p className="text-xs font-bold uppercase tracking-wider">Checking session...</p>
               </div>
+            ) : !user ? (
+              <div className="my-12 max-w-md mx-auto p-8 text-center rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+                <LogIn className="w-8 h-8 text-slate-400 mx-auto" />
+                <div className="space-y-1">
+                  <h2 className="text-base font-black text-slate-900">Sign in to view your tasks</h2>
+                  <p className="text-xs text-slate-500 font-medium">
+                    Your generated images and videos will appear here in card format.
+                  </p>
+                </div>
+                <a
+                  href={googleAuthUrl}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider transition-colors"
+                >
+                  <GoogleLogo />
+                  <span>Sign In</span>
+                </a>
+              </div>
+            ) : tasksList.length === 0 && (isLoadingTasks || !loadedTabs[historyTab]) ? (
+              <div className="py-24 flex flex-col items-center justify-center gap-3 text-slate-400">
+                <Loader2 className="w-8 h-8 animate-spin text-slate-500" />
+                <p className="text-xs font-bold uppercase tracking-wider">Loading tasks...</p>
+              </div>
+            ) : displayedTasks.length === 0 ? (
+              <div className="my-12 max-w-md mx-auto p-10 text-center rounded-2xl bg-slate-50 border border-dashed border-slate-300 space-y-3">
+                <p className="text-sm font-bold text-slate-700">
+                  {historyTab === 'all' ? 'No creations yet' : `No ${historyTab} tasks yet`}
+                </p>
+                <p className="text-xs text-slate-500">
+                  Switch to Image Studio or Video Studio to create your first generation.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 py-6">
+                  {displayedTasks.map((t, idx) => {
+                    const mediaUrl = getValidMediaUrl(t);
+                    const isImg = isImageTask(t);
+                    const taskKey = t.task_id || t.id || idx;
+                    const label = t.prompt || t.idea || t.creative_name || t.task_type || 'Untitled';
+                    const canPreview = t.status === 'completed' && Boolean(mediaUrl);
+
+                    return (
+                      <div
+                        key={taskKey}
+                        onClick={() => {
+                          setPreviewTask(t);
+                          setPreviewVideoError(false);
+                        }}
+                        className="group bg-white border border-slate-200 hover:border-slate-300 rounded-2xl overflow-hidden shadow-2xs hover:shadow-md transition-all cursor-pointer flex flex-col"
+                      >
+                        <div className="aspect-video bg-slate-100 relative overflow-hidden flex items-center justify-center">
+                          {canPreview ? (
+                            isImg ? (
+                              <img
+                                src={mediaUrl!}
+                                alt={label}
+                                loading="lazy"
+                                className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200"
+                              />
+                            ) : (
+                              <video
+                                src={mediaUrl!}
+                                muted
+                                playsInline
+                                preload="metadata"
+                                className="w-full h-full object-cover"
+                              />
+                            )
+                          ) : (
+                            <div className="flex flex-col items-center gap-1.5 text-slate-400">
+                              {isImg ? <ImageIcon className="w-7 h-7" /> : <Video className="w-7 h-7" />}
+                              <span className="text-[10px] font-bold uppercase tracking-wider">{t.status}</span>
+                            </div>
+                          )}
+
+                          <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/90 backdrop-blur-xs border border-slate-200 text-[10px] font-bold text-slate-800">
+                            {isImg ? <ImageIcon className="w-3 h-3" /> : <Video className="w-3 h-3" />}
+                            <span>{isImg ? 'Image' : 'Video'}</span>
+                          </div>
+
+                          <span
+                            className={`absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border ${
+                              t.status === 'completed'
+                                ? 'bg-emerald-50/95 text-emerald-700 border-emerald-200'
+                                : t.status === 'failed'
+                                  ? 'bg-red-50/95 text-red-700 border-red-200'
+                                  : 'bg-amber-50/95 text-amber-700 border-amber-200'
+                            }`}
+                          >
+                            {t.status}
+                          </span>
+                        </div>
+
+                        <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                          <p className="text-xs font-semibold text-slate-800 line-clamp-2 leading-relaxed">
+                            {label}
+                          </p>
+                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPreviewTask(t);
+                                setPreviewVideoError(false);
+                              }}
+                              className="text-[11px] font-black uppercase tracking-wider text-slate-900 hover:text-slate-600 cursor-pointer"
+                            >
+                              View
+                            </button>
+                            {canPreview && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDownload(mediaUrl!);
+                                }}
+                                title="Download"
+                                aria-label="Download"
+                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {hasMoreTasks && (
+                  <div className="pb-8 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => fetchTasks(false, historyTab)}
+                      disabled={isLoadingMoreTasks}
+                      className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-bold text-slate-800 inline-flex items-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      {isLoadingMoreTasks ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>Loading more...</span>
+                        </>
+                      ) : (
+                        <span>Load More</span>
+                      )}
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
-          );
-        })()}
+        ) : (
+        /* Center Studio Stage */
+        <div
+          className={`flex-1 min-h-0 px-3.5 sm:px-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:pb-6 pt-2 flex flex-col items-center w-full max-w-5xl mx-auto relative z-10 ${
+            !showStudioPanels ? 'justify-between lg:justify-center gap-4 lg:gap-6' : 'justify-between gap-3'
+          }`}
+        >
+          {/* TOP: Visualization Viewport */}
+          {showStudioPanels && (
+            <div
+              ref={viewportRef}
+              className="w-full flex-1 min-h-[260px] sm:min-h-[320px] lg:min-h-0 bg-white rounded-[1.5rem] border border-slate-200 overflow-hidden relative flex flex-col justify-center items-center p-4 sm:p-6 shadow-xs"
+            >
+              {errorMsg && (
+                <div className="absolute top-4 left-4 right-4 bg-red-50 border border-red-200 text-red-700 px-4 py-2.5 rounded-xl flex items-center gap-3 z-20 shadow-xs">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
+                  <p className="text-xs font-semibold flex-1">{errorMsg}</p>
+                  <button type="button" onClick={() => setErrorMsg(null)} className="text-red-400 hover:text-red-700 p-1 cursor-pointer">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
 
-        {/* BOTTOM: Screenshot-3 Command Deck */}
-        <div className={`shrink-0 w-full flex flex-col md:flex-row items-stretch gap-2.5 ${
-          !showStudioPanels ? 'max-w-4xl' : ''
-        }`}>
-
-          {/* Fast Switcher: Vertical Capsule on md+, Horizontal Bar on mobile */}
-          <div
-            role="tablist"
-            aria-label="Generation Mode"
-            className="flex flex-row md:flex-col gap-1 p-1.5 bg-white border border-slate-300 rounded-2xl md:rounded-[1.5rem] shadow-sm shrink-0"
-          >
-            {productionModes.map((m) => {
-              const isActive = m.id === 'i2i' ? mode === 'i2i' : mode !== 'i2i';
-              const Icon = m.icon;
-              const shortLabel = m.id === 'i2i' ? 'Image' : 'Video';
-
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => {
-                    setMode(m.id as any);
-                    setErrorMsg(null);
-                  }}
-                  title={m.hoverText}
-                  className={`flex-1 min-h-[44px] md:min-h-0 md:min-w-[76px] px-3 py-2 md:py-1 rounded-xl md:rounded-2xl flex flex-row md:flex-col items-center justify-center gap-1.5 md:gap-0.5 transition-all cursor-pointer relative ${
-                    isActive
-                      ? 'text-slate-950 font-black'
-                      : 'text-slate-400 hover:text-slate-700 hover:bg-slate-50 font-bold'
-                  }`}
-                >
-                  {isActive && (
-                    <motion.div
-                      layoutId="activeTabBg"
-                      className="absolute inset-0 bg-amber-100 border-2 border-slate-950 rounded-xl md:rounded-2xl z-0 shadow-sm"
-                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                    />
+              {isSubmitting || taskStatus === 'running' ? (
+                <div className="flex flex-col items-center justify-center max-w-sm text-center">
+                  <div className="relative mb-6">
+                    <Loader2 className="w-14 h-14 text-slate-900 animate-spin stroke-[1.5]" />
+                    <div className="absolute inset-0 bg-slate-200/40 rounded-full blur-xl animate-pulse" />
+                  </div>
+                  <span className="text-[10px] font-black text-slate-800 uppercase tracking-[0.4em] animate-pulse">
+                    {progressMsg || 'Sending to AI Service'}
+                  </span>
+                  {progressVal > 0 && (
+                    <div className="w-48 mt-4">
+                      <div className="flex justify-between text-[9px] font-black text-slate-700 uppercase tracking-widest mb-1.5">
+                        <span>Progress</span>
+                        <span>{progressVal.toFixed(0)}%</span>
+                      </div>
+                      <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+                        <div
+                          className="h-full bg-slate-900 transition-all duration-300 ease-out rounded-full"
+                          style={{ width: `${progressVal}%` }}
+                        />
+                      </div>
+                    </div>
                   )}
-                  <Icon className="w-4 h-4 relative z-10 shrink-0" />
-                  <span className="text-[11px] md:text-[10px] tracking-wide relative z-10">{shortLabel}</span>
-                </button>
-              );
-            })}
-          </div>
+                  <p className="mt-4 text-[9px] text-slate-400 font-bold uppercase tracking-widest animate-pulse">
+                    Please do not close this window
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleCancelGeneration}
+                    disabled={isCancelling}
+                    className="mt-5 px-4 py-2 rounded-full bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+                  >
+                    <X className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isCancelling ? 'Cancelling...' : 'Cancel Generation'}</span>
+                  </button>
+                </div>
+              ) : taskStatus === 'completed' && (videoUrl || imageUrl) ? (
+                <div className="h-full w-full flex flex-col justify-center items-center">
+                  <div className="w-full max-w-4xl h-full max-h-[65vh] flex flex-col items-center justify-center relative rounded-2xl overflow-hidden bg-slate-50 border border-slate-100 group">
+                    {videoUrl ? (
+                      <div className="relative w-full h-full flex items-center justify-center bg-black/5">
+                        {videoError && (
+                          <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/85 backdrop-blur-md z-20 text-white p-6 text-center gap-3">
+                            <AlertCircle className="w-10 h-10 text-amber-400 mb-1" />
+                            <h4 className="text-sm font-black uppercase tracking-wider text-white">Video Stream Buffering</h4>
+                            <p className="text-xs text-slate-300 max-w-xs">
+                              The video stream is still processing or loading. Click reload to refresh the player.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setVideoError(false);
+                                setVideoUrl(prev => {
+                                  if (!prev) return prev;
+                                  const clean = prev.split('?retry=')[0];
+                                  return `${clean}?retry=${Date.now()}`;
+                                });
+                              }}
+                              className="mt-2 bg-white hover:bg-slate-100 text-slate-950 font-black text-xs px-4 py-2 rounded-xl transition-all flex items-center gap-2 cursor-pointer shadow-md"
+                            >
+                              <RefreshCw className="w-4 h-4" />
+                              <span>Reload Video</span>
+                            </button>
+                          </div>
+                        )}
 
-          {/* Unified Command Card */}
-          <form
-            onSubmit={handleSubmit}
-            className="flex-1 min-w-0 bg-white border border-slate-300 rounded-[1.5rem] shadow-sm p-3 sm:p-3.5 flex flex-col gap-2.5"
-          >
+                        <video
+                          key={videoUrl}
+                          src={videoUrl}
+                          controls
+                          autoPlay
+                          muted
+                          loop
+                          playsInline
+                          preload="auto"
+                          onError={() => {
+                            console.warn("Video stream load error", videoUrl);
+                            setVideoError(true);
+                          }}
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                    ) : (
+                      <img
+                        src={imageUrl || ''}
+                        alt="Generated design"
+                        className="w-full h-full object-contain"
+                      />
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => handleDownload(videoUrl || imageUrl || '')}
+                      className="absolute top-3 right-3 bg-slate-900/85 hover:bg-slate-950 text-white p-2.5 rounded-xl shadow-md backdrop-blur-md transition-all flex items-center gap-1.5 text-xs font-black uppercase tracking-wider cursor-pointer z-10 hover:scale-[1.03] active:scale-95"
+                      title="Download Result"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span className="hidden sm:inline">Download</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="text-center max-w-sm px-4 flex flex-col items-center">
+                  <div className="w-16 h-16 bg-slate-50 rounded-[20px] flex items-center justify-center mx-auto mb-4 border border-slate-200">
+                    <LayoutDashboard className="w-7 h-7 text-slate-400" />
+                  </div>
+                  <h3 className="text-base sm:text-lg font-black text-slate-800 uppercase tracking-tighter">
+                    CREATE <span className="text-amber-500">FREE AI {isVideoMode ? 'VIDEO' : 'IMAGES'}</span>
+                  </h3>
+                  <p className="text-slate-500 text-xs font-semibold mt-2 leading-relaxed max-w-xs">
+                    {currentModeInfo.hoverText}. Upload a reference frame below and describe your scene.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Hero headline + Mobile Gemini-style suggestion rows when canvas is fresh */}
+          {!showStudioPanels && (() => {
+            const promptIcons = isVideoMode ? [Camera, Wind, Clapperboard] : [Watch, Droplets, Footprints];
+            return (
+              <div className="w-full max-w-3xl flex-1 min-h-0 overflow-y-auto lg:overflow-visible lg:flex-none flex flex-col justify-center gap-8 sm:gap-10 py-3">
+                <div className="text-center px-2 sm:px-3">
+                  <h1 className="text-[clamp(1.7rem,7vw,3.15rem)] font-black font-display uppercase text-slate-950 leading-[1.12] tracking-normal whitespace-nowrap">
+                    CREATE <span className="text-amber-500">FREE AI {isVideoMode ? 'VIDEO' : 'IMAGES'}</span>
+                  </h1>
+                </div>
+
+                {/* Mobile-only Suggestion Rows with real subject icons */}
+                <div className="lg:hidden flex flex-col gap-1.5 px-1">
+                  {activeQuickPrompts.map((suggestion, idx) => {
+                    const PromptIcon = promptIcons[idx % promptIcons.length];
+                    return (
+                      <button
+                        key={suggestion}
+                        type="button"
+                        onClick={() => {
+                          setPrompt(suggestion);
+                          promptTextareaRef.current?.focus();
+                        }}
+                        className="w-full flex items-start gap-3 px-3 py-2.5 rounded-2xl hover:bg-slate-50 active:bg-slate-100 text-left transition-colors cursor-pointer"
+                      >
+                        <PromptIcon className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
+                        <span className="text-[13px] font-medium text-slate-700 leading-snug">
+                          {suggestion}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {cancelNotice && (
+                  <div className="bg-slate-50 border border-slate-200 text-slate-700 px-4 py-2.5 rounded-xl flex items-center gap-3 shadow-2xs">
+                    <Check className="w-4 h-4 shrink-0 text-emerald-600" />
+                    <p className="text-xs font-semibold flex-1">{cancelNotice}</p>
+                    <button type="button" onClick={() => setCancelNotice(null)} className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer">
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+
+                {errorMsg && (
+                  <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2.5 rounded-xl flex items-center gap-3 shadow-xs">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
+                    <p className="text-xs font-semibold flex-1">{errorMsg}</p>
+                    <button type="button" onClick={() => setErrorMsg(null)} className="text-red-400 hover:text-red-700 p-1 cursor-pointer">
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* Unified Command Deck */}
+          <div className={`shrink-0 w-full flex flex-col gap-3 relative ${!showStudioPanels ? 'max-w-3xl mt-auto lg:mt-0' : ''}`}>
+            <form
+              data-studio-prompt-form="true"
+              onSubmit={handleSubmit}
+              onPaste={(e) => {
+                if (isSubmitting) return;
+                if (handleClipboardImagePaste(e.clipboardData)) {
+                  e.preventDefault();
+                }
+              }}
+              className="w-full flex flex-col-reverse lg:flex-col gap-2.5 lg:gap-3"
+            >
             {/* Hidden File Inputs */}
             <input
               ref={startFrameInputRef}
@@ -1293,19 +2217,8 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
               type="file"
               accept="image/*"
               onChange={(e) => {
-                if (!imageFile) {
-                  setErrorMsg("Please upload a First Frame before adding a Last Frame.");
-                  e.target.value = '';
-                  return;
-                }
                 if (e.target.files && e.target.files[0]) {
-                  const file = e.target.files[0];
-                  const nextEndUrl = URL.createObjectURL(file);
-                  setEndImageFile(file);
-                  setEndImagePreview((prev) => {
-                    if (prev) URL.revokeObjectURL(prev);
-                    return nextEndUrl;
-                  });
+                  attachImageFile(e.target.files[0], 'end');
                 }
                 e.target.value = '';
               }}
@@ -1313,122 +2226,330 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
               disabled={isSubmitting || !imageFile}
             />
 
-            {/* Row 1: Uploaded Frame / Reference Previews (only shown when at least one image is attached) */}
-            {(imagePreview || (isVideoMode && endImagePreview)) && (
-              <div className="flex flex-wrap items-center gap-2">
-                {imagePreview && (
-                  <div className="flex items-center gap-2 pl-1.5 pr-2 py-1 bg-amber-50/70 border border-amber-400/70 rounded-xl shadow-xs max-w-full">
-                    <img
-                      src={imagePreview}
-                      alt={isVideoMode ? 'First Frame' : 'Reference'}
-                      className="w-7 h-7 rounded-lg object-cover shrink-0 border border-amber-200"
-                    />
-                    <span className="text-[11px] font-bold text-slate-800 truncate">
-                      {isVideoMode ? 'First Frame' : 'Reference'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={removeImage}
-                      disabled={isSubmitting}
-                      aria-label={isVideoMode ? 'Remove first frame' : 'Remove reference image'}
-                      className="p-1 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
-
-                {isVideoMode && endImagePreview && imagePreview && (
-                  <div className="flex items-center gap-2 pl-1.5 pr-2 py-1 bg-amber-50/70 border border-amber-400/70 rounded-xl shadow-xs max-w-full">
-                    <img
-                      src={endImagePreview}
-                      alt="Last Frame"
-                      className="w-7 h-7 rounded-lg object-cover shrink-0 border border-amber-200"
-                    />
-                    <span className="text-[11px] font-bold text-slate-800 truncate">Last Frame</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEndImageFile(null);
-                        setEndImagePreview((prev) => {
-                          if (prev) URL.revokeObjectURL(prev);
-                          return null;
-                        });
+            {/* Ultra-Simple Gemini-Style Single Pill Prompt Bar (expands seamlessly on wrap or image attach) */}
+            {(() => {
+              const hasAttachedMedia = Boolean(imagePreview || (isVideoMode && endImagePreview));
+              const showExpandedBox = isPromptExpanded || hasAttachedMedia;
+              return (
+            <div
+              className={`relative w-full bg-white/95 backdrop-blur-md border border-slate-950/30 focus-within:border-slate-950/55 transition-colors shadow-[0_12px_36px_rgba(15,23,42,0.08)] flex items-center flex-wrap rounded-[26px] px-3.5 sm:px-4 pt-3 sm:pt-3.5 pb-2.5 gap-y-2 gap-x-1.5 ${
+                showExpandedBox
+                  ? ''
+                  : 'lg:flex-nowrap lg:rounded-full lg:px-3 lg:py-2 lg:gap-2'
+              }`}
+            >
+              {/* Attached Reference / Frame Thumbnails Inside Prompt Box (Gemini-style) */}
+              {hasAttachedMedia && (
+                <div className="order-0 basis-full flex flex-wrap items-center gap-2.5 pb-1">
+                  {imagePreview && (
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => openLocalImagePreview(imagePreview, imageFile?.name || (isVideoMode ? 'First Frame' : 'Reference Image'))}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openLocalImagePreview(imagePreview, imageFile?.name || (isVideoMode ? 'First Frame' : 'Reference Image'));
+                        }
                       }}
-                      disabled={isSubmitting}
-                      aria-label="Remove last frame"
-                      className="p-1 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                      title="Click to preview full image"
+                      className="relative group w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl overflow-hidden border border-slate-200 hover:ring-2 hover:ring-slate-950/20 bg-slate-100 shrink-0 shadow-xs cursor-pointer transition-all"
                     >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
+                      <img
+                        src={imagePreview}
+                        alt={isVideoMode ? 'First Frame' : 'Reference'}
+                        className="w-full h-full object-cover"
+                      />
+                      {isVideoMode && (
+                        <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded-md bg-slate-950/75 text-[9px] font-bold text-white leading-none">
+                          First
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeImage();
+                        }}
+                        disabled={isSubmitting}
+                        aria-label={isVideoMode ? 'Remove first frame' : 'Remove reference image'}
+                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-slate-950/75 hover:bg-slate-950 text-white flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
 
-                {isVideoMode && imageFile && (
-                  <span className="text-[10px] font-bold text-slate-400 px-1.5">
-                    {endImageFile ? '• Keyframe transition' : '• Standard video'}
-                  </span>
-                )}
+                  {isVideoMode && endImagePreview && imagePreview && (
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => openLocalImagePreview(endImagePreview, endImageFile?.name || 'Last Frame')}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openLocalImagePreview(endImagePreview, endImageFile?.name || 'Last Frame');
+                        }
+                      }}
+                      title="Click to preview full image"
+                      className="relative group w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl overflow-hidden border border-slate-200 hover:ring-2 hover:ring-slate-950/20 bg-slate-100 shrink-0 shadow-xs cursor-pointer transition-all"
+                    >
+                      <img
+                        src={endImagePreview}
+                        alt="Last Frame"
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded-md bg-slate-950/75 text-[9px] font-bold text-white leading-none">
+                        Last
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEndImageFile(null);
+                          setEndImagePreview((prev) => {
+                            if (prev) URL.revokeObjectURL(prev);
+                            return null;
+                          });
+                        }}
+                        disabled={isSubmitting}
+                        aria-label="Remove last frame"
+                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-slate-950/75 hover:bg-slate-950 text-white flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Left '+' Attachment Menu Trigger */}
+              <div
+                className={`relative shrink-0 order-2 ${showExpandedBox ? 'lg:order-2' : 'lg:order-1'}`}
+                ref={frameMenuRef}
+              >
+                <button
+                  type="button"
+                  aria-expanded={showFrameMenu}
+                  aria-haspopup="menu"
+                  onClick={() => toggleDropdown('frames')}
+                  disabled={isSubmitting}
+                  title={isVideoMode ? 'Select First or Last Frame' : 'Attach Image'}
+                  aria-label={isVideoMode ? 'First and Last Frame selector' : 'Attach image menu'}
+                  className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed ${
+                    showFrameMenu || imagePreview
+                      ? 'bg-slate-100 text-slate-900'
+                      : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                  }`}
+                >
+                  <Plus className="w-5 h-5" />
+                </button>
+
+                <AnimatePresence>
+                  {showFrameMenu && (
+                    <motion.div
+                      role="menu"
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 8 }}
+                      transition={{ duration: 0.15 }}
+                      className="absolute bottom-full left-0 mb-2.5 w-[210px] bg-white border border-slate-200 shadow-xl z-50 rounded-2xl overflow-hidden"
+                    >
+                      {isVideoMode ? (
+                        <>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setShowFrameMenu(false);
+                              startFrameInputRef.current?.click();
+                            }}
+                            className="w-full text-left px-3.5 py-3 md:py-2.5 min-h-[44px] text-[11px] font-bold text-slate-800 hover:bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2 cursor-pointer"
+                          >
+                            <div className="flex items-center gap-2">
+                              <ImagePlus className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                              <span>{imageFile ? 'Replace First Frame' : 'Upload First Frame'}</span>
+                            </div>
+                            {imageFile && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled={!imageFile}
+                            onClick={() => {
+                              if (!imageFile) return;
+                              setShowFrameMenu(false);
+                              endFrameInputRef.current?.click();
+                            }}
+                            className={`w-full text-left px-3.5 py-3 md:py-2.5 min-h-[44px] text-[11px] font-bold flex items-center justify-between gap-2 ${
+                              !imageFile
+                                ? 'bg-slate-50/60 text-slate-400 cursor-not-allowed'
+                                : 'text-slate-800 hover:bg-slate-50 cursor-pointer'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2">
+                              {!imageFile ? (
+                                <Lock className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                              ) : (
+                                <ImagePlus className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                              )}
+                              <span>{endImageFile ? 'Replace Last Frame' : 'Upload Last Frame'}</span>
+                            </div>
+                            {endImageFile && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setShowFrameMenu(false);
+                              startFrameInputRef.current?.click();
+                            }}
+                            className="w-full text-left px-3.5 py-3 md:py-2.5 min-h-[44px] text-[11px] font-bold text-slate-800 hover:bg-slate-50 border-b border-slate-100 last:border-0 flex items-center justify-between gap-2 cursor-pointer"
+                          >
+                            <div className="flex items-center gap-2">
+                              <ImagePlus className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                              <span>{imageFile ? 'Replace Image' : 'Upload Image'}</span>
+                            </div>
+                            {imageFile && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                          </button>
+                          {imageFile && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setShowFrameMenu(false);
+                                removeImage();
+                              }}
+                              className="w-full text-left px-3.5 py-3 md:py-2.5 min-h-[44px] text-[11px] font-bold text-red-600 hover:bg-red-50 flex items-center gap-2 cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5 shrink-0" />
+                              <span>Remove Image</span>
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
-            )}
 
-            {/* Row 2: Prompt Textarea + Prominent Generate Button */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2.5">
+              {/* Borderless Auto-Resizing Prompt Input */}
               <textarea
+                ref={promptTextareaRef}
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    if (!isGenerateDisabled && user && !isLimitHit) {
+                      (e.currentTarget.form as HTMLFormElement | null)?.requestSubmit();
+                    }
+                  }
+                }}
                 placeholder={
                   isVideoMode
                     ? "Describe your scene, camera motion, or action..."
                     : "Describe the design, lighting, or style changes..."
                 }
-                rows={2}
-                className="flex-1 min-h-[54px] max-h-[110px] px-3.5 py-2.5 bg-slate-100 hover:bg-slate-100/80 focus:bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all placeholder:text-slate-500 resize-none shadow-inner"
+                rows={1}
+                className={`bg-transparent border-0 text-sm font-medium text-slate-900 focus:outline-none focus:ring-0 placeholder:text-slate-400 resize-none leading-snug max-h-[160px] overflow-y-auto order-1 basis-full w-full px-1 py-0.5 ${
+                  showExpandedBox
+                    ? ''
+                    : 'lg:order-2 lg:basis-auto lg:w-auto lg:flex-1 lg:min-w-0 lg:py-2'
+                }`}
                 disabled={isSubmitting}
               />
 
-              {/* Action Button */}
-              <div className="shrink-0 sm:w-auto w-full">
-                {!authChecked ? (
-                  <div className="w-full sm:w-[140px] min-h-[48px] sm:min-h-[54px] px-4 bg-slate-100 rounded-xl flex items-center justify-center gap-2 border border-slate-200">
-                    <Loader2 className="w-4 h-4 animate-spin text-slate-400" />
-                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Checking...</span>
-                  </div>
-                ) : user ? (
-                  isLimitHit ? (
-                    <div className="w-full sm:w-auto min-h-[48px] sm:min-h-[54px] px-4 bg-red-50 border border-red-200 rounded-xl flex items-center justify-center gap-2">
-                      <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
-                      <span className="text-[10px] font-black text-red-600 uppercase tracking-wider">Insufficient credits</span>
+              {/* Right Inline Model Selector + Generate / Sign In Action */}
+              <div className="order-3 flex items-center gap-1 sm:gap-1.5 shrink-0 ml-auto">
+                {/* Inline Model Dropdown (beside Generate / Sign In on both Mobile and Desktop) */}
+                <div className="sm:relative" ref={modelDropdownRef}>
+                  <button
+                    type="button"
+                    aria-expanded={showModelDropdown}
+                    aria-haspopup="listbox"
+                    onClick={() => toggleDropdown('model')}
+                    disabled={isSubmitting}
+                    className={`h-8 sm:h-9 px-2 sm:px-3 rounded-full text-[11px] sm:text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors flex items-center gap-0.5 sm:gap-1 cursor-pointer disabled:cursor-not-allowed ${
+                      showModelDropdown ? 'bg-slate-100 text-slate-950' : ''
+                    }`}
+                  >
+                    <span className="truncate max-w-[105px] sm:max-w-[150px]">{selectedModel.title}</span>
+                    <ChevronDown className={`w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${showModelDropdown ? "rotate-180" : ""}`} />
+                  </button>
+
+                  <AnimatePresence>
+                    {showModelDropdown && (
+                      <motion.div
+                        role="listbox"
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 8 }}
+                        transition={{ duration: 0.15 }}
+                        className="absolute bottom-full left-0 right-0 mb-2.5 sm:left-auto sm:right-0 sm:w-[265px] bg-white border border-slate-200 shadow-xl z-50 rounded-2xl overflow-hidden"
+                      >
+                        {renderModelOptionsList()}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+
+                {/* Compact Action Button inside Pill */}
+                {user ? (
+                  isSubmitting || taskStatus === 'running' ? (
+                    <button
+                      type="button"
+                      onClick={handleCancelGeneration}
+                      disabled={isCancelling}
+                      className="h-8 sm:h-9 px-3 sm:px-4 rounded-full font-bold text-[11px] sm:text-xs flex items-center justify-center gap-1.5 transition-all border bg-red-50 hover:bg-red-100 text-red-700 border-red-200 cursor-pointer whitespace-nowrap active:scale-95 disabled:opacity-60 disabled:cursor-wait"
+                    >
+                      {isCancelling ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>Stopping...</span>
+                        </>
+                      ) : (
+                        <>
+                          <X className="w-3.5 h-3.5 shrink-0" />
+                          <span>Cancel</span>
+                        </>
+                      )}
+                    </button>
+                  ) : isLimitHit ? (
+                    <div className="h-8 sm:h-9 px-2.5 sm:px-3 bg-red-50 border border-red-200 rounded-full flex items-center justify-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                      <span className="text-[10px] font-black text-red-600 uppercase tracking-wider whitespace-nowrap">Low credits</span>
                     </div>
                   ) : (
                     <button
                       type="submit"
                       disabled={isGenerateDisabled}
-                      className={`w-full sm:w-auto min-h-[48px] sm:min-h-[54px] px-5 rounded-xl font-black uppercase tracking-wider text-[11px] flex items-center justify-center gap-2 transition-all border cursor-pointer ${
-                        isSubmitting
-                          ? "bg-slate-100 text-slate-500 border-slate-200 cursor-wait"
-                          : isGenerateDisabled
-                            ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-70"
-                            : "bg-amber-400 hover:bg-amber-500 text-slate-950 border-amber-500/40 shadow-sm hover:scale-[1.01] active:scale-95"
+                      className={`h-8 sm:h-9 px-3 sm:px-4 rounded-full font-bold text-[11px] sm:text-xs flex items-center justify-center gap-1.5 transition-all border cursor-pointer whitespace-nowrap ${
+                        isGenerateDisabled
+                          ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
+                          : "bg-slate-950 hover:bg-slate-800 text-white border-slate-950 shadow-sm active:scale-95"
                       }`}
                     >
-                      {isSubmitting ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>Processing...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Sparkles className="w-4 h-4 shrink-0" />
-                          <span>Generate</span>
-                        </>
-                      )}
+                      <span>Generate</span>
+                      <span
+                        className={`inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-black px-1.5 py-0.5 rounded-full ${
+                          isGenerateDisabled
+                            ? 'bg-slate-200/80 text-slate-500'
+                            : 'bg-white/15 text-white'
+                        }`}
+                      >
+                        <span>{estimatedCredits}</span>
+                        <CreditIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                      </span>
                     </button>
                   )
                 ) : (
                   <a
                     href={googleAuthUrl}
-                    className="w-full sm:w-auto min-h-[48px] sm:min-h-[54px] px-4 bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-black uppercase tracking-wider rounded-xl flex items-center justify-center gap-2 transition-all shadow-sm hover:scale-[1.01] active:scale-95 cursor-pointer"
+                    className="h-8 sm:h-9 px-3 sm:px-3.5 bg-slate-950 hover:bg-slate-800 text-white text-[11px] sm:text-xs font-bold rounded-full flex items-center justify-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer whitespace-nowrap"
                   >
                     <GoogleLogo />
                     <span>Sign In</span>
@@ -1436,173 +2557,43 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                 )}
               </div>
             </div>
+              );
+            })()}
 
-            {/* Row 3: Bottom Inline Pill Toolbar */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-              {/* Quick Frame Upload / Proposal */}
-              {isVideoMode ? (
-                <div className="relative" ref={frameMenuRef}>
-                  <button
-                    type="button"
-                    aria-expanded={showFrameMenu}
-                    aria-haspopup="menu"
-                    onClick={() => toggleDropdown('frames')}
-                    disabled={isSubmitting}
-                    title="Select First or Last Frame"
-                    aria-label="First and Last Frame selector"
-                    className={`min-h-[40px] md:min-h-[34px] px-2.5 bg-slate-50 border rounded-xl text-[11px] font-bold text-slate-700 transition-all flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed ${
-                      showFrameMenu
-                        ? 'border-amber-500/60 ring-2 ring-amber-500/10 bg-white'
-                        : 'border-slate-200 hover:border-slate-300 hover:bg-slate-100'
-                    }`}
-                  >
-                    <ImagePlus className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                    <span className="hidden sm:inline">Frames</span>
-                    <ChevronDown className={`w-3 h-3 text-slate-400 transition-transform duration-200 ${showFrameMenu ? "rotate-180" : ""}`} />
-                  </button>
-
-                  <AnimatePresence>
-                    {showFrameMenu && (
-                      <motion.div
-                        role="menu"
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 8 }}
-                        transition={{ duration: 0.15 }}
-                        className="absolute bottom-full left-0 mb-1.5 w-[210px] bg-white border border-slate-200 shadow-xl z-50 rounded-xl overflow-hidden"
-                      >
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setShowFrameMenu(false);
-                            startFrameInputRef.current?.click();
-                          }}
-                          className="w-full text-left px-3.5 py-3 md:py-2.5 min-h-[44px] text-[11px] font-bold text-slate-800 hover:bg-amber-50/50 border-b border-slate-100 flex items-center justify-between gap-2 cursor-pointer"
-                        >
-                          <div className="flex items-center gap-2">
-                            <ImagePlus className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                            <span>{imageFile ? 'Replace First Frame' : 'Upload First Frame'}</span>
-                          </div>
-                          {imageFile && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          disabled={!imageFile}
-                          onClick={() => {
-                            if (!imageFile) return;
-                            setShowFrameMenu(false);
-                            endFrameInputRef.current?.click();
-                          }}
-                          className={`w-full text-left px-3.5 py-3 md:py-2.5 min-h-[44px] text-[11px] font-bold flex items-center justify-between gap-2 ${
-                            !imageFile
-                              ? 'bg-slate-50/60 text-slate-400 cursor-not-allowed'
-                              : 'text-slate-800 hover:bg-amber-50/50 cursor-pointer'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2">
-                            {!imageFile ? (
-                              <Lock className="w-3.5 h-3.5 text-slate-300 shrink-0" />
-                            ) : (
-                              <ImagePlus className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                            )}
-                            <span>{endImageFile ? 'Replace Last Frame' : 'Upload Last Frame'}</span>
-                          </div>
-                          {endImageFile && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
-                        </button>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              ) : (
+            {/* Single Linear Mode & Options Row (Above Composer on Mobile, Below Pill on Desktop) */}
+            <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-2">
+              {/* Mobile Image / Video Segmented Toggle */}
+              <div className="lg:hidden inline-flex items-center gap-0.5 p-0.5 rounded-full bg-slate-100/95 border border-slate-200/90 shadow-2xs">
                 <button
                   type="button"
-                  onClick={() => startFrameInputRef.current?.click()}
-                  disabled={isSubmitting}
-                  title="Upload Reference Image"
-                  aria-label="Upload reference image"
-                  className="min-h-[40px] min-w-[40px] md:min-h-[34px] md:min-w-[34px] px-2.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl flex items-center justify-center text-slate-600 transition-colors cursor-pointer disabled:cursor-not-allowed"
-                >
-                  <ImagePlus className="w-3.5 h-3.5" />
-                </button>
-              )}
-
-              {/* Model Pill (Amber Image & Video models) */}
-              <div className="relative" ref={modelDropdownRef}>
-                <button
-                  type="button"
-                  aria-expanded={showModelDropdown}
-                  aria-haspopup="listbox"
-                  onClick={() => toggleDropdown('model')}
-                  disabled={isSubmitting}
-                  className={`min-h-[40px] md:min-h-[34px] px-3 py-1.5 bg-slate-50 border rounded-xl text-[11px] font-bold text-slate-800 focus:outline-none transition-all flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed ${
-                    showModelDropdown
-                      ? 'border-amber-500/60 ring-2 ring-amber-500/10 bg-white'
-                      : 'border-slate-200 hover:border-slate-300'
+                  onClick={() => {
+                    setMode('i2i');
+                    setErrorMsg(null);
+                  }}
+                  className={`h-7 px-2.5 rounded-full text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
+                    !isVideoMode
+                      ? 'bg-slate-950 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-950'
                   }`}
                 >
-                  <span className="font-black text-slate-900 truncate max-w-[130px] sm:max-w-none">{selectedModel.title}</span>
-                  <span className={`text-[8px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider shrink-0 ${selectedModel.badgeColor}`}>
-                    {selectedModel.badge}
-                  </span>
-                  <ChevronDown className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${showModelDropdown ? "rotate-180" : ""}`} />
+                  <ImageIcon className="w-3 h-3" />
+                  <span>Image</span>
                 </button>
-
-                <AnimatePresence>
-                  {showModelDropdown && (
-                    <motion.div
-                      role="listbox"
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 8 }}
-                      transition={{ duration: 0.15 }}
-                      className="absolute bottom-full left-0 mb-1.5 w-[265px] max-w-[calc(100vw-2rem)] bg-white border border-slate-200 shadow-xl z-50 rounded-xl overflow-hidden"
-                    >
-                      {activeModelOptions.map((opt) => {
-                        const isSelected = activeModelValue === opt.value;
-                        return (
-                          <button
-                            key={opt.value}
-                            role="option"
-                            aria-selected={isSelected}
-                            type="button"
-                            onClick={() => {
-                              if (isVideoMode) {
-                                setVideoModel(opt.value as any);
-                              } else {
-                                setImageModel(opt.value as any);
-                              }
-                              setShowModelDropdown(false);
-                            }}
-                            className={`w-full text-left px-3.5 py-3 md:py-2.5 min-h-[44px] transition-all border-b border-slate-100 last:border-0 flex flex-col gap-1 cursor-pointer ${
-                              isSelected
-                                ? "bg-amber-100/70 text-slate-900"
-                                : "bg-white text-slate-700 hover:bg-amber-50/50 hover:text-slate-900"
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2 w-full min-w-0">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <span className={`text-[11px] truncate ${
-                                  isSelected ? 'font-black text-slate-900' : 'font-bold text-slate-800'
-                                }`}>
-                                  {opt.title}
-                                </span>
-                                <span className={`text-[8px] font-black px-1.5 py-0.5 rounded uppercase tracking-wider shrink-0 ${opt.badgeColor}`}>
-                                  {opt.badge}
-                                </span>
-                              </div>
-                              {isSelected && <Check className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
-                            </div>
-                            <p className="text-[10px] font-semibold w-full leading-snug text-slate-500">
-                              {opt.description}
-                            </p>
-                          </button>
-                        );
-                      })}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('i2v');
+                    setErrorMsg(null);
+                  }}
+                  className={`h-7 px-2.5 rounded-full text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
+                    isVideoMode
+                      ? 'bg-slate-950 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-950'
+                  }`}
+                >
+                  <Video className="w-3 h-3" />
+                  <span>Video</span>
+                </button>
               </div>
 
               {/* Aspect Ratio / Resolution Pill */}
@@ -1613,15 +2604,15 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                   aria-haspopup="listbox"
                   onClick={() => toggleDropdown('resolution')}
                   disabled={isSubmitting}
-                  className={`min-h-[40px] md:min-h-[34px] px-3 py-1.5 bg-slate-50 border rounded-xl text-[11px] font-bold text-slate-800 focus:outline-none transition-all flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed ${
+                  className={`h-8 px-2.5 sm:px-3.5 rounded-full text-[11px] sm:text-xs font-semibold transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap ${
                     showResolutionDropdown
-                      ? 'border-amber-500/60 ring-2 ring-amber-500/10 bg-white'
-                      : 'border-slate-200 hover:border-slate-300'
+                      ? 'bg-slate-900 text-white shadow-2xs'
+                      : 'bg-white/80 hover:bg-white text-slate-600 hover:text-slate-950 border border-slate-200/80'
                   }`}
                 >
                   {getResolutionIcon(resolution)}
                   <span>{compactResolutionLabel}</span>
-                  <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${showResolutionDropdown ? "rotate-180" : ""}`} />
+                  <ChevronDown className={`w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-60 transition-transform duration-200 ${showResolutionDropdown ? "rotate-180" : ""}`} />
                 </button>
 
                 <AnimatePresence>
@@ -1632,7 +2623,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: 8 }}
                       transition={{ duration: 0.15 }}
-                      className="absolute bottom-full left-0 mb-1.5 w-[160px] bg-white border border-slate-200 shadow-xl z-50 rounded-xl overflow-hidden"
+                      className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 w-[160px] bg-white border border-slate-200 shadow-xl z-50 rounded-2xl overflow-hidden"
                     >
                       {resolutionOptions.map((opt) => (
                         <button
@@ -1646,8 +2637,8 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                           }}
                           className={`w-full text-left px-3.5 py-3 md:py-2.5 min-h-[44px] text-[11px] font-bold transition-all cursor-pointer border-b border-slate-100 last:border-0 flex items-center gap-2 ${
                             resolution === opt.value
-                              ? "bg-amber-100/70 text-slate-900 font-black"
-                              : "bg-white text-slate-700 hover:bg-amber-50/50 hover:text-slate-900"
+                              ? "bg-slate-100 text-slate-950 font-black"
+                              : "bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950"
                           }`}
                         >
                           {getResolutionIcon(opt.value)}
@@ -1659,7 +2650,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                 </AnimatePresence>
               </div>
 
-              {/* Quality Pill (Video mode only: 720p unlocked, 1080p/1K/2K locked for free users) */}
+              {/* Quality Pill (Video mode only) */}
               {isVideoMode && (
                 <div className="relative" ref={qualityDropdownRef}>
                   <button
@@ -1668,14 +2659,14 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                     aria-haspopup="listbox"
                     onClick={() => toggleDropdown('quality')}
                     disabled={isSubmitting}
-                    className={`min-h-[40px] md:min-h-[34px] px-3 py-1.5 bg-slate-50 border rounded-xl text-[11px] font-bold text-slate-800 focus:outline-none transition-all flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed ${
+                    className={`h-8 px-2.5 sm:px-3.5 rounded-full text-[11px] sm:text-xs font-semibold transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap ${
                       showQualityDropdown
-                        ? 'border-amber-500/60 ring-2 ring-amber-500/10 bg-white'
-                        : 'border-slate-200 hover:border-slate-300'
+                        ? 'bg-slate-900 text-white shadow-2xs'
+                        : 'bg-white/80 hover:bg-white text-slate-600 hover:text-slate-950 border border-slate-200/80'
                     }`}
                   >
                     <span>{videoQuality}</span>
-                    <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${showQualityDropdown ? "rotate-180" : ""}`} />
+                    <ChevronDown className={`w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-60 transition-transform duration-200 ${showQualityDropdown ? "rotate-180" : ""}`} />
                   </button>
 
                   <AnimatePresence>
@@ -1686,7 +2677,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: 8 }}
                         transition={{ duration: 0.15 }}
-                        className="absolute bottom-full left-0 mb-1.5 w-[165px] bg-white border border-slate-200 shadow-xl z-50 rounded-xl overflow-hidden"
+                        className="absolute bottom-full right-0 sm:right-auto sm:left-1/2 sm:-translate-x-1/2 mb-1.5 w-[165px] bg-white border border-slate-200 shadow-xl z-50 rounded-2xl overflow-hidden"
                       >
                         {qualityOptions.map((opt) => (
                           <button
@@ -1700,14 +2691,15 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                             }}
                             className={`w-full text-left px-3.5 py-3 md:py-2.5 min-h-[44px] text-[11px] font-bold transition-all border-b border-slate-100 last:border-0 flex items-center justify-between gap-2 cursor-pointer ${
                               videoQuality === opt.value
-                                ? "bg-amber-100/70 text-slate-900 font-black"
-                                : "bg-white text-slate-700 hover:bg-amber-50/50 hover:text-slate-900"
+                                ? "bg-slate-100 text-slate-950 font-black"
+                                : "bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950"
                             }`}
                           >
                             <span>{opt.label}</span>
-                            <span className="inline-flex items-center gap-1.5 text-[9px] font-black uppercase tracking-wider text-amber-700">
-                              {opt.credits} Cr
-                              {videoQuality === opt.value && <Check className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
+                            <span className="inline-flex items-center gap-1 text-xs font-black text-slate-800">
+                              <span>{opt.credits}</span>
+                              <CreditIcon className="w-3.5 h-3.5 shrink-0" />
+                              {videoQuality === opt.value && <Check className="w-3.5 h-3.5 text-slate-900 shrink-0" />}
                             </span>
                           </button>
                         ))}
@@ -1717,7 +2709,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                 </div>
               )}
 
-              {/* Duration Pill (Video mode only: 5s unlocked, 8s & 12s locked for free users) */}
+              {/* Duration Pill (Video mode only) */}
               {isVideoMode && (
                 <div className="relative" ref={durationDropdownRef}>
                   <button
@@ -1726,14 +2718,14 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                     aria-haspopup="listbox"
                     onClick={() => toggleDropdown('duration')}
                     disabled={isSubmitting}
-                    className={`min-h-[40px] md:min-h-[34px] px-3 py-1.5 bg-slate-50 border rounded-xl text-[11px] font-bold text-slate-800 focus:outline-none transition-all flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed ${
+                    className={`h-8 px-2.5 sm:px-3.5 rounded-full text-[11px] sm:text-xs font-semibold transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer disabled:cursor-not-allowed whitespace-nowrap ${
                       showDurationDropdown
-                        ? 'border-amber-500/60 ring-2 ring-amber-500/10 bg-white'
-                        : 'border-slate-200 hover:border-slate-300'
+                        ? 'bg-slate-900 text-white shadow-2xs'
+                        : 'bg-white/80 hover:bg-white text-slate-600 hover:text-slate-950 border border-slate-200/80'
                     }`}
                   >
                     <span>{duration}s</span>
-                    <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${showDurationDropdown ? "rotate-180" : ""}`} />
+                    <ChevronDown className={`w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-60 transition-transform duration-200 ${showDurationDropdown ? "rotate-180" : ""}`} />
                   </button>
 
                   <AnimatePresence>
@@ -1744,7 +2736,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: 8 }}
                         transition={{ duration: 0.15 }}
-                        className="absolute bottom-full left-0 mb-1.5 w-[165px] bg-white border border-slate-200 shadow-xl z-50 rounded-xl overflow-hidden"
+                        className="absolute bottom-full right-0 sm:right-auto sm:left-1/2 sm:-translate-x-1/2 mb-1.5 w-[165px] bg-white border border-slate-200 shadow-xl z-50 rounded-2xl overflow-hidden"
                       >
                         {durationOptions.map((opt) => (
                           <button
@@ -1758,14 +2750,15 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                             }}
                             className={`w-full text-left px-3.5 py-3 md:py-2.5 min-h-[44px] text-[11px] font-bold transition-all border-b border-slate-100 last:border-0 flex items-center justify-between gap-2 cursor-pointer ${
                               duration === opt.value
-                                ? "bg-amber-100/70 text-slate-900 font-black"
-                                : "bg-white text-slate-700 hover:bg-amber-50/50 hover:text-slate-900"
+                                ? "bg-slate-100 text-slate-950 font-black"
+                                : "bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950"
                             }`}
                           >
                             <span>{opt.label}</span>
-                            <span className="inline-flex items-center gap-1.5 text-[9px] font-black uppercase tracking-wider text-amber-700">
-                              {opt.credits} Cr
-                              {duration === opt.value && <Check className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
+                            <span className="inline-flex items-center gap-1 text-xs font-black text-slate-800">
+                              <span>{opt.credits}</span>
+                              <CreditIcon className="w-3.5 h-3.5 shrink-0" />
+                              {duration === opt.value && <Check className="w-3.5 h-3.5 text-slate-900 shrink-0" />}
                             </span>
                           </button>
                         ))}
@@ -1774,245 +2767,205 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                   </AnimatePresence>
                 </div>
               )}
-
-              {/* Dynamic Credit Cost + Balance Pill with + redirect to /pricing */}
-              <div className="ml-auto inline-flex items-center gap-1.5">
-                <span
-                  className={`text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded-lg border ${
-                    user !== null && totalCredits < estimatedCredits
-                      ? 'bg-red-50 text-red-700 border-red-200'
-                      : 'bg-amber-50 text-amber-700 border-amber-200/70'
-                  }`}
-                >
-                  {user
-                    ? `${estimatedCredits} Cr · ${totalCredits} Credits`
-                    : `${estimatedCredits} Credits · 30 Free`}
-                </span>
-                <a
-                  href="/pricing"
-                  title="Get more credits"
-                  aria-label="Get more credits"
-                  className="w-6 h-6 rounded-lg bg-slate-900 hover:bg-amber-500 text-white hover:text-slate-950 flex items-center justify-center transition-colors shrink-0"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </a>
-              </div>
             </div>
           </form>
-        </div>
-      </div>
 
-      {/* RIGHT COLUMN: Task/History Sidebar (hidden in desktop studio when user has no history / not signed in; always available on mobile ?view=history) */}
-      {(showStudioPanels || view === 'history') && (
-      <div className={`${
-        view === 'history' ? 'flex w-full h-full' : 'hidden'
-      } ${showStudioPanels ? 'lg:flex' : ''} lg:w-[300px] h-full shrink-0 bg-white rounded-[1.5rem] border border-slate-300 flex flex-col overflow-hidden shadow-sm`}>
-        <div className="p-5 pb-3 border-b border-slate-100 flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleBackToStudio}
-                className="lg:hidden p-2 hover:bg-slate-100 active:bg-slate-200 border border-slate-200 rounded-xl text-slate-600 transition-all mr-1 cursor-pointer"
-                title="Back to Studio"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </button>
-              <div className="p-2 rounded-xl bg-amber-500/10">
-                <History className="w-4 h-4 text-amber-600" />
-              </div>
-              <h2 className="text-[11px] font-black uppercase tracking-[0.2em] text-slate-800">
-                My Tasks
-              </h2>
-            </div>
-            {user && (
-              <button 
-                type="button"
-                onClick={fetchTasks}
-                disabled={isLoadingTasks}
-                className="p-2 hover:bg-slate-50 rounded-lg text-slate-500 hover:text-slate-700 transition-all disabled:opacity-50 cursor-pointer"
-                title="Refresh History"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isLoadingTasks ? "animate-spin" : ""}`} />
-              </button>
-            )}
-          </div>
-
-          {/* Two Tabs: Images (Default) & Videos */}
-          {user && tasksList.length > 0 && (
-            <div role="tablist" aria-label="Task category filter" className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100/80 rounded-xl border border-slate-200/70">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={historyTab === 'image'}
-                onClick={() => setHistoryTab('image')}
-                className={`py-2 px-2.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  historyTab === 'image'
-                    ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <ImageIcon className="w-3.5 h-3.5 shrink-0" />
-                <span>Images</span>
-                <span className={`px-1.5 py-0.2 rounded-md text-[9px] ${
-                  historyTab === 'image' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/70 text-slate-600'
-                }`}>
-                  {imageTasks.length}
-                </span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={historyTab === 'video'}
-                onClick={() => setHistoryTab('video')}
-                className={`py-2 px-2.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  historyTab === 'video'
-                    ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                <Video className="w-3.5 h-3.5 shrink-0" />
-                <span>Videos</span>
-                <span className={`px-1.5 py-0.2 rounded-md text-[9px] ${
-                  historyTab === 'video' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200/70 text-slate-600'
-                }`}>
-                  {videoTasks.length}
-                </span>
-              </button>
+          {/* Starter Prompt Suggestions (Desktop pills; Mobile uses clean icon rows above) */}
+          {!showStudioPanels && (
+            <div className="hidden lg:flex flex-wrap items-center justify-center gap-2 pt-1">
+              {activeQuickPrompts.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  onClick={() => setPrompt(suggestion)}
+                  className="text-left px-3 py-1.5 rounded-full bg-white/85 hover:bg-white border border-slate-200 text-[11px] font-medium text-slate-600 hover:text-slate-950 transition-colors cursor-pointer max-w-xs truncate shadow-2xs"
+                >
+                  {suggestion}
+                </button>
+              ))}
             </div>
           )}
         </div>
-
-        {/* Scrollable Tasks List */}
-        <div className="flex-1 overflow-y-auto p-5">
-          {!authChecked ? (
-            <div className="h-full flex flex-col items-center justify-center gap-2 opacity-50">
-              <Loader2 className="w-6 h-6 animate-spin text-slate-400" />
-              <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">Syncing history...</p>
-            </div>
-          ) : !user ? (
-            <div className="h-full flex flex-col items-center justify-center text-center p-4">
-              <LogIn className="w-8 h-8 text-slate-300 mb-3" />
-              <p className="text-xs text-slate-400 font-bold uppercase tracking-widest leading-relaxed">
-                Sign in to view history
-              </p>
-            </div>
-          ) : isLoadingTasks ? (
-            <div className="h-full flex flex-col items-center justify-center py-20 gap-3 opacity-50">
-              <RefreshCw className="w-8 h-8 animate-spin text-amber-500" />
-              <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Loading tasks...</p>
-            </div>
-          ) : tasksList.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 text-center bg-slate-50/50 border border-dashed border-slate-200 rounded-2xl gap-6">
-              <div className="w-16 h-16 bg-white rounded-[20px] shadow-sm flex items-center justify-center border border-slate-100">
-                 <Plus className="w-8 h-8 text-slate-300" />
-              </div>
-              <div className="space-y-2">
-                <h3 className="text-xs font-black text-slate-800 uppercase tracking-tighter">Vault Empty</h3>
-                <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest leading-relaxed">Your productions will appear here</p>
-              </div>
-            </div>
-          ) : displayedTasks.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-14 px-4 text-center bg-slate-50/50 border border-dashed border-slate-200 rounded-2xl gap-3">
-              <div className="w-12 h-12 bg-white rounded-2xl shadow-xs flex items-center justify-center border border-slate-100">
-                {historyTab === 'image' ? (
-                  <ImageIcon className="w-5 h-5 text-slate-300" />
-                ) : (
-                  <Video className="w-5 h-5 text-slate-300" />
-                )}
-              </div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest leading-relaxed">
-                {historyTab === 'image' ? 'No images generated yet' : 'No videos generated yet'}
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {displayedTasks.map((t, idx) => {
-                const mediaUrl = getValidMediaUrl(t);
-                const taskKey = t.task_id || t.id || idx;
-                const isActive = selectedTaskId === (t.task_id || t.id);
-                
-                return (
-                  <div 
-                    key={taskKey} 
-                    onClick={() => handleSelectTask(t)}
-                    className={`p-4 rounded-xl flex flex-col gap-3 transition-all cursor-pointer border ${
-                      isActive 
-                        ? "bg-amber-50/70 border-amber-500/50 shadow-[0_0_12px_rgba(245,158,11,0.1)]" 
-                        : "bg-slate-50 border-slate-100 hover:border-slate-200 hover:bg-slate-100/50"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <h4 className="text-slate-800 text-xs font-black uppercase truncate">
-                          {t.creative_name || t.task_type || "Generated Media"}
-                        </h4>
-                        <p className="text-slate-500 text-[10px] mt-1 line-clamp-2 leading-relaxed">
-                          {t.prompt || t.idea || t.task_id}
-                        </p>
-                      </div>
-                      <span className={`px-2 py-0.5 rounded text-[8px] font-black uppercase shrink-0 ${
-                        t.status === 'completed' ? 'bg-green-50 text-green-700 border border-green-100' :
-                        t.status === 'failed' ? 'bg-red-50 text-red-600 border border-red-100' :
-                        'bg-amber-50 text-amber-700 border border-amber-100'
-                      }`}>
-                        {t.status}
-                      </span>
-                    </div>
-
-                    {(mediaUrl || t.status === 'completed') && (
-                      <div className="flex justify-between items-center mt-1 border-t border-slate-100 pt-3">
-                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
-                          {historyTab === 'image' ? 'Image' : (t.task_type || 'Video')}
-                        </span>
-                        <button 
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleSelectTask(t);
-                          }}
-                          className="bg-white hover:bg-slate-50 text-slate-700 text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-lg transition-colors border border-slate-200 shadow-sm cursor-pointer"
-                        >
-                          View
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
         </div>
-
-        {/* User profile footer info inside Right Sidebar */}
-        {user && (
-          <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              {user.avatar && !avatarError ? (
-                <img 
-                  src={user.avatar} 
-                  alt={user.name || 'User'} 
-                  referrerPolicy="no-referrer"
-                  onError={() => setAvatarError(true)}
-                  className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0" 
-                />
-              ) : (
-                <div className="w-8 h-8 rounded-full bg-amber-500/10 text-amber-600 flex items-center justify-center font-bold text-xs shrink-0">
-                  {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
-                </div>
-              )}
-              <span className="text-slate-800 text-xs font-bold truncate">{user.name}</span>
-            </div>
-            <button 
-              type="button"
-              onClick={handleLogout}
-              className="text-[9px] font-black text-slate-500 hover:text-slate-700 uppercase tracking-widest transition-colors shrink-0 cursor-pointer"
-            >
-              Sign Out
-            </button>
-          </div>
         )}
       </div>
+
+      {/* View-Only Task Preview Modal */}
+      {previewTask && (() => {
+        const mediaUrl = getValidMediaUrl(previewTask);
+        const isImg = isImageTask(previewTask);
+        const canPreview = previewTask.status === 'completed' && Boolean(mediaUrl);
+        const label = previewTask.prompt || previewTask.idea || previewTask.creative_name || previewTask.task_type || 'Untitled';
+        const isTaskRunning = previewTask.status === 'running' || previewTask.status === 'pending' || previewTask.status === 'processing';
+
+        return (
+          <div
+            onClick={() => setPreviewTask(null)}
+            className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white border border-slate-200 rounded-2xl max-w-3xl w-full overflow-hidden shadow-2xl flex flex-col max-h-[90vh]"
+            >
+              {/* Modal Header */}
+              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
+                    {isImg ? <ImageIcon className="w-3 h-3" /> : <Video className="w-3 h-3" />}
+                    {isImg ? 'Image' : 'Video'}
+                  </span>
+                  {!previewTask.isLocalPreview && (
+                    <span className={`inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full ${
+                      previewTask.status === 'completed'
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : isTaskRunning
+                          ? 'bg-amber-50 text-amber-700'
+                          : 'bg-red-50 text-red-700'
+                    }`}>
+                      {previewTask.status || 'unknown'}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewTask(null)}
+                  aria-label="Close preview"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* View-Only Media Stage */}
+              <div className="bg-slate-100 flex items-center justify-center min-h-[260px] max-h-[62vh] overflow-hidden relative">
+                {canPreview ? (
+                  isImg ? (
+                    <img
+                      src={mediaUrl!}
+                      alt={label}
+                      className="max-w-full max-h-[62vh] object-contain"
+                    />
+                  ) : previewVideoError ? (
+                    <div className="p-8 text-center space-y-2">
+                      <AlertCircle className="w-8 h-8 text-slate-400 mx-auto" />
+                      <p className="text-xs font-bold text-slate-700">Unable to load video playback.</p>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewVideoError(false)}
+                        className="text-xs font-bold text-amber-600 hover:underline cursor-pointer"
+                      >
+                        Try again
+                      </button>
+                    </div>
+                  ) : (
+                    <video
+                      key={mediaUrl}
+                      src={mediaUrl!}
+                      controls
+                      autoPlay
+                      loop
+                      playsInline
+                      onError={() => setPreviewVideoError(true)}
+                      className="max-w-full max-h-[62vh] object-contain"
+                    />
+                  )
+                ) : isTaskRunning ? (
+                  <div className="p-8 flex flex-col items-center gap-3 text-slate-500">
+                    <Loader2 className="w-7 h-7 animate-spin text-amber-500" />
+                    <span className="text-xs font-bold">Still generating...</span>
+                  </div>
+                ) : (
+                  <div className="p-8 flex flex-col items-center gap-2 text-slate-400">
+                    <AlertCircle className="w-7 h-7" />
+                    <span className="text-xs font-semibold">
+                      {previewTask.error || 'No media preview available for this task.'}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Read-Only Footer */}
+              <div className="p-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white">
+                <p className="text-xs font-medium text-slate-700 line-clamp-3 flex-1">
+                  {label}
+                </p>
+                <div className="flex items-center gap-2 shrink-0">
+                  {canPreview && !previewTask.isLocalPreview && (
+                    <button
+                      type="button"
+                      onClick={() => handleDownload(mediaUrl!)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPreviewTask(null)}
+                    className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Sign Out Confirmation Modal */}
+      {showSignOutModal && (
+        <div
+          onClick={() => setShowSignOutModal(false)}
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-5 relative"
+          >
+            <button
+              type="button"
+              onClick={() => setShowSignOutModal(false)}
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-900 p-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+              aria-label="Close sign out confirmation"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-700 shrink-0">
+                <LogOut className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-slate-950 tracking-tight">Sign out?</h3>
+                <p className="text-xs text-slate-500 font-medium mt-0.5">
+                  Are you sure you want to sign out of {user?.name || 'your account'}?
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowSignOutModal(false)}
+                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSignOutModal(false);
+                  handleLogout();
+                }}
+                className="px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider transition-colors cursor-pointer shadow-xs"
+              >
+                Sign Out
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Upgrade to Pro Modal */}

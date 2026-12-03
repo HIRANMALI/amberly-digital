@@ -44,13 +44,20 @@ export const GET: APIRoute = async () => {
     changefreq: 'weekly',
     lastmod: currentDate
   });
-  Object.keys(SERVICES).forEach((service) => {
+  Object.entries(SERVICES).forEach(([service, info]) => {
+    if (info.path) return;
     urls.push({
       loc: `${BASE_URL}/services/${service}`,
       priority: 0.8,
       changefreq: 'weekly',
       lastmod: currentDate
     });
+  });
+  urls.push({
+    loc: `${BASE_URL}/pricing`,
+    priority: 0.8,
+    changefreq: 'weekly',
+    lastmod: currentDate
   });
 
   // 4. AI Studio Pages (Priority 0.7)

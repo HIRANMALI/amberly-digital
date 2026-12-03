@@ -2,7 +2,7 @@
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import Navbar from "@/components/Navbar.astro";
 import { Footer } from "@/components/Footer";
-import { SERVICES, CITIES } from "@/lib/seo-data";
+import { SERVICES } from "@/lib/seo-data";
 import {
   Layers,
   Code,
@@ -38,7 +38,7 @@ const iconMap: Record<string, any> = {
 
 <BaseLayout
   title="Custom AI & Automation Solutions | Amberly Digital"
-  description="Explore our custom AI receptionist, SMS follow-up, email, and workflow automation solutions for local service businesses. Run your business on autopilot today."
+  description="Explore our custom AI tools, voice agents, SaaS development, and workflow automation solutions for businesses worldwide."
 >
   <Navbar />
 
@@ -64,9 +64,9 @@ const iconMap: Record<string, any> = {
       <p
         class="text-slate-300 text-base sm:text-lg leading-relaxed max-w-2xl mx-auto font-semibold"
       >
-        We deploy intelligent AI voice receptionists, instant SMS responders,
-        automated nurture funnels, and custom software integrations to
-        streamline your business and win more jobs.
+        We deploy generative AI studio tools, intelligent voice agents,
+        and custom software integrations to automate workflows and scale your
+        business globally.
       </p>
     </div>
   </header>
@@ -80,7 +80,7 @@ const iconMap: Record<string, any> = {
             const Icon = iconMap[s.icon] || Layers;
             return (
               <a
-                href={`/services/${slug}`}
+                href={s.path || `/services/${slug}`}
                 class="bg-white border-2 border-slate-950 p-6 flex flex-col justify-between transition-all duration-300 group min-h-[185px] rounded-none shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-[4px_4px_0px_0px_rgba(245,158,11,1)] hover:-translate-x-0.5 hover:-translate-y-0.5"
               >
                 <div>

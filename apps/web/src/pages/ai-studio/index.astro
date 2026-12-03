@@ -1,22 +1,17 @@
 ---
 import BaseLayout from "@/layouts/BaseLayout.astro";
-import Navbar from "@/components/Navbar.astro";
 import { AITool } from "@/components/AITool.tsx";
 
-const title = "AI Video Generation Tool | Amberly Digital";
+const title = "Amber AI Studio | Free AI Image & Video Generator";
 const description =
-  "Generate amazing videos with Text to Video, Image to Video, and Text + Image to Video using Amberly Digital's AI capabilities.";
+  "Generate watermark-free AI videos and high-fidelity images in Amber AI Studio. Start free with 30 credits on sign up.";
 const publicApiUrl = import.meta.env.PUBLIC_API_URL;
 const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL;
 ---
 
 <BaseLayout title={title} description={description}>
-  <div class="bg-slate-50 min-h-screen lg:h-screen flex flex-col lg:overflow-hidden">
-    <Navbar />
-
-    <main
-      class="flex-grow pt-5 pb-4 px-4 sm:px-6 w-full max-w-[1600px] mx-auto flex flex-col justify-stretch lg:overflow-hidden"
-    >
+  <div class="bg-white h-[100dvh] w-full flex flex-col overflow-hidden">
+    <main class="flex-1 w-full h-full flex flex-col min-h-0 overflow-hidden">
       <AITool
         client:only="react"
         apiUrl={publicApiUrl}

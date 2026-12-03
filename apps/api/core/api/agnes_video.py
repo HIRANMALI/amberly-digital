@@ -32,6 +32,11 @@ class VideoOutput:
                 f.write(self.data if isinstance(self.data, bytes) else self.data.encode())
 
 
+class VideoCancelledError(Exception):
+    """Raised immediately when a video task is stopped/cancelled by the user or server."""
+    pass
+
+
 class AgnesVideoAPI:
     """Agnes Video generation API wrapper for Agnes Video 2.5 and Agnes Video 2.5 Flash."""
 
@@ -49,10 +54,38 @@ class AgnesVideoAPI:
         self.max_retries = max_retries
         self.retry_base_delay = retry_base_delay
         self.shutdown_event = None
+        self.stop_event: Optional[asyncio.Event] = None
         self.headers = {
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         }
+
+    def _is_cancelled(self) -> bool:
+        return bool(
+            (self.shutdown_event and self.shutdown_event.is_set())
+            or (self.stop_event and self.stop_event.is_set())
+        )
+
+    async def _sleep_interruptible(self, seconds: float) -> None:
+        if self._is_cancelled():
+            raise VideoCancelledError("Video generation cancelled by user")
+        wait_events = [ev for ev in (self.stop_event, self.shutdown_event) if ev is not None]
+        if not wait_events:
+            await asyncio.sleep(seconds)
+            return
+        waiters = [asyncio.create_task(ev.wait()) for ev in wait_events]
+        try:
+            done, pending = await asyncio.wait(
+                waiters, timeout=seconds, return_when=asyncio.FIRST_COMPLETED
+            )
+            for p in pending:
+                p.cancel()
+        except Exception:
+            for w in waiters:
+                w.cancel()
+            raise
+        if self._is_cancelled():
+            raise VideoCancelledError("Video generation cancelled by user")
 
     async def _resolve_image_ref(self, ref: str) -> str:
         """Ensure reference image is a publicly accessible URL (Cloudinary). Strictly no base64."""
@@ -65,26 +98,51 @@ class AgnesVideoAPI:
         )
 
     @staticmethod
-    def _derive_aspect_ratio_and_size(width: int, height: int, model: str) -> tuple[str, str]:
-        """Derive aspect ratio and size tier for Agnes Video 2.5 models."""
+    def _derive_aspect_ratio_and_size(
+        width: int,
+        height: int,
+        model: str,
+        video_quality: Optional[str] = None,
+    ) -> tuple[str, str]:
+        """Derive aspect ratio and Agnes Video 2.5 size tier ('720P', '1080P', '1K', '2K')."""
         ratio = (width / height) if height > 0 else 1.0
-        if ratio >= 1.4:
+        if ratio >= 2.0:
+            aspect_ratio = "21:9"
+        elif ratio >= 1.4:
             aspect_ratio = "16:9"
-        elif ratio <= 0.7:
-            aspect_ratio = "9:16"
-        elif 0.9 <= ratio <= 1.1:
-            aspect_ratio = "1:1"
         elif ratio > 1.1:
             aspect_ratio = "4:3"
-        else:
+        elif ratio >= 0.9:
+            aspect_ratio = "1:1"
+        elif ratio > 0.7:
             aspect_ratio = "3:4"
-
-        # Agnes Video 2.5 Flash is optimized for 720P
-        if "flash" in model.lower():
-            size = "720P"
         else:
-            pixels = width * height
-            size = "1080P" if pixels >= 1280 * 720 else "720P"
+            aspect_ratio = "9:16"
+
+        if "flash" in model.lower():
+            return aspect_ratio, "720P"
+
+        tier_map = {
+            "720P": "720P",
+            "1080P": "1080P",
+            "1K": "1K",
+            "2K": "2K",
+        }
+        if video_quality:
+            normalized = tier_map.get(video_quality.strip().upper())
+            if normalized:
+                # Docs: "1K means 1024x1024"
+                if normalized == "1K":
+                    aspect_ratio = "1:1"
+                return aspect_ratio, normalized
+
+        pixels = width * height
+        if pixels >= 2560 * 1440:
+            size = "2K"
+        elif pixels >= 1280 * 720:
+            size = "1080P"
+        else:
+            size = "720P"
 
         return aspect_ratio, size
 
@@ -97,8 +155,8 @@ class AgnesVideoAPI:
             f'"{poll_url}"'
         )
         while True:
-            if self.shutdown_event and self.shutdown_event.is_set():
-                raise RuntimeError("Video generation cancelled by user")
+            if self._is_cancelled():
+                raise VideoCancelledError("Video generation cancelled by user")
             try:
                 if poll_count % 10 == 0:
                     logger.info(f"[AgnesVideo] Polling video {video_id[:16]}... (poll #{poll_count + 1})")
@@ -108,6 +166,8 @@ class AgnesVideoAPI:
                     headers=self.headers,
                     timeout=15,
                 )
+                if self._is_cancelled():
+                    raise VideoCancelledError("Video generation cancelled by user")
                 resp.raise_for_status()
                 result = resp.json()
                 status = result.get("status", "")
@@ -126,11 +186,13 @@ class AgnesVideoAPI:
 
                 if status in ("failed", "FAILED"):
                     err = result.get("error") or "unknown error"
+                    if isinstance(err, dict):
+                        err = err.get("message") or str(err)
                     raise RuntimeError(f"Video generation failed: {err}")
             except requests.exceptions.RequestException as e:
                 logger.warning(f"[AgnesVideo] Poll error: {e}")
 
-            await asyncio.sleep(interval)
+            await self._sleep_interruptible(interval)
 
     async def _submit_with_retry(self, payload: dict, mode_desc: str) -> str:
         async with _submission_semaphore:  # max 7 concurrent submissions globally
@@ -138,8 +200,8 @@ class AgnesVideoAPI:
 
     async def _submit_with_retry_inner(self, payload: dict, mode_desc: str) -> str:
         for attempt in range(self.max_retries):
-            if self.shutdown_event and self.shutdown_event.is_set():
-                raise RuntimeError("Video generation cancelled by user")
+            if self._is_cancelled():
+                raise VideoCancelledError("Video generation cancelled by user")
             try:
                 logger.info(f"[AgnesVideo] Submitting {mode_desc} to {self.model} (attempt {attempt + 1}/{self.max_retries})...")
                 resp = await asyncio.to_thread(
@@ -149,6 +211,8 @@ class AgnesVideoAPI:
                     json=payload,
                     timeout=(30, 180),
                 )
+                if self._is_cancelled():
+                    raise VideoCancelledError("Video generation cancelled by user")
 
                 if resp.status_code == 200:
                     result = resp.json()
@@ -164,7 +228,7 @@ class AgnesVideoAPI:
                         f"[AgnesVideo] 429 rate limit on {mode_desc}: {error_text}, "
                         f"retry {attempt + 1}/{self.max_retries} in {delay:.0f}s..."
                     )
-                    await asyncio.sleep(delay)
+                    await self._sleep_interruptible(delay)
                     continue
 
                 if resp.status_code >= 500:
@@ -177,7 +241,7 @@ class AgnesVideoAPI:
                         f"[AgnesVideo] {resp.status_code} server error on {mode_desc}: {error_text}, "
                         f"retry {attempt + 1}/{self.max_retries} in {delay:.0f}s..."
                     )
-                    await asyncio.sleep(delay)
+                    await self._sleep_interruptible(delay)
                     continue
 
                 logger.error(f"[AgnesVideo] HTTP {resp.status_code}: {error_text}")
@@ -189,7 +253,7 @@ class AgnesVideoAPI:
                     f"[AgnesVideo] Network error ({type(e).__name__}) on {mode_desc}, "
                     f"retry {attempt + 1}/{self.max_retries} in {delay:.0f}s..."
                 )
-                await asyncio.sleep(delay)
+                await self._sleep_interruptible(delay)
                 continue
 
         raise RuntimeError(
@@ -203,6 +267,7 @@ class AgnesVideoAPI:
         duration: Optional[int] = None,
         width: int = 1152,
         height: int = 768,
+        video_quality: Optional[str] = None,
         seed: Optional[int] = None,
         negative_prompt: Optional[str] = None,
         progress_callback=None,
@@ -214,6 +279,7 @@ class AgnesVideoAPI:
             duration=duration,
             width=width,
             height=height,
+            video_quality=video_quality,
             seed=seed,
             negative_prompt=negative_prompt,
             **kwargs,
@@ -227,12 +293,16 @@ class AgnesVideoAPI:
         duration: Optional[int] = None,
         width: int = 1152,
         height: int = 768,
+        video_quality: Optional[str] = None,
         seed: Optional[int] = None,
         negative_prompt: Optional[str] = None,
         **kwargs,
     ) -> str:
-        aspect_ratio, size = self._derive_aspect_ratio_and_size(width, height, self.model)
-        dur_sec = str(duration or self.default_duration)
+        aspect_ratio, size = self._derive_aspect_ratio_and_size(
+            width, height, self.model, video_quality=video_quality
+        )
+        dur_int = max(4, min(12, int(duration or self.default_duration)))
+        dur_sec = str(dur_int)
 
         resolved_refs = []
         for p in reference_image_paths:
