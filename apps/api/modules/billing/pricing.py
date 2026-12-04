@@ -14,7 +14,7 @@ PRO_MONTHLY_CREDITS = 1000
 
 # ── Concurrency Guards ──────────────────────────────────────────────
 MAX_CONCURRENT_JOBS = {
-    PLAN_FREE: 2,
+    PLAN_FREE: 1,
     PLAN_PRO: 3,
 }
 
@@ -144,8 +144,9 @@ def resolve_video_spec(
     height: int | None,
     duration: int,
     pipeline_type: str = "simple",
+    user_plan: str | None = None,
 ) -> tuple[GenerationSpec, str | None]:
-    """Validate and price a video generation request (all qualities/durations unlocked; gated by credits)."""
+    """Validate and price a video generation request (2K and 12s require Pro)."""
     model = (requested_model or DEFAULT_VIDEO_MODEL).strip() or DEFAULT_VIDEO_MODEL
     if model not in SUPPORTED_VIDEO_MODELS:
         model = DEFAULT_VIDEO_MODEL
@@ -156,6 +157,19 @@ def resolve_video_spec(
             GenerationSpec("video", model, quality, duration, calculate_video_cost(quality, duration)),
             f"Unsupported video duration: {duration}s. Allowed durations are 5s, 8s, or 12s.",
         )
+
+    plan = (user_plan or PLAN_FREE).lower()
+    if user_plan is not None and plan != PLAN_PRO:
+        if quality == "2K":
+            return (
+                GenerationSpec("video", model, quality, duration, calculate_video_cost(quality, duration)),
+                "2K Ultra HD video generation is locked on the Free plan. Upgrade to Pro to unlock 2K.",
+            )
+        if duration > 8:
+            return (
+                GenerationSpec("video", model, quality, duration, calculate_video_cost(quality, duration)),
+                "12s video generation is locked on the Free plan. Upgrade to Pro to unlock 12s clips.",
+            )
 
     cost = calculate_video_cost(quality, duration)
     return GenerationSpec("video", model, quality, duration, cost), None

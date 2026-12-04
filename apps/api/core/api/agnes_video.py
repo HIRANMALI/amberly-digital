@@ -146,7 +146,7 @@ class AgnesVideoAPI:
 
         return aspect_ratio, size
 
-    async def _poll_task(self, video_id: str, interval: int = 15, progress_callback=None) -> dict:
+    async def _poll_task(self, video_id: str, interval: int = 5, progress_callback=None) -> dict:
         last_status = ""
         poll_count = 0
         poll_url = f"{API_ROOT}/agnesapi?video_id={video_id}&model_name={self.model}"

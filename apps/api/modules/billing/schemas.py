@@ -11,7 +11,7 @@ class QuotaStatus(BaseModel):
     credits: int = 0
     credits_reset_at: datetime | None = None
     active_jobs: int = 0
-    max_concurrent_jobs: int = 2
+    max_concurrent_jobs: int = 1
 
 
 class CreditTransactionRead(BaseModel):
