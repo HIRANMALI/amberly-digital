@@ -150,6 +150,38 @@ function checkPromptSafety(text: string): string | null {
   return null;
 }
 
+type StudioKey = 'image' | 'video';
+
+interface StudioJobState {
+  isSubmitting: boolean;
+  taskId: string | null;
+  selectedTaskId: string | null;
+  progressMsg: string;
+  progressVal: number;
+  taskStatus: 'idle' | 'running' | 'completed' | 'failed';
+  videoUrl: string | null;
+  imageUrl: string | null;
+  videoError: boolean;
+  errorMsg: string | null;
+  isCancelling: boolean;
+  cancelNotice: string | null;
+}
+
+const createInitialStudioJobState = (): StudioJobState => ({
+  isSubmitting: false,
+  taskId: null,
+  selectedTaskId: null,
+  progressMsg: '',
+  progressVal: 0,
+  taskStatus: 'idle',
+  videoUrl: null,
+  imageUrl: null,
+  videoError: false,
+  errorMsg: null,
+  isCancelling: false,
+  cancelNotice: null,
+});
+
 function isImageTask(t: any): boolean {
   const taskTypeLower = (t?.task_type || '').toLowerCase();
   return taskTypeLower.includes('image') || taskTypeLower.includes('i2i');
@@ -225,16 +257,59 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
   const [videoModel, setVideoModel] = useState<'agnes-video-2.5'>('agnes-video-2.5');
   const [imageModel, setImageModel] = useState<'agnes-image-2.5-flash' | 'agnes-image-2.1-flash' | 'agnes-image-2.0-flash'>('agnes-image-2.0-flash');
   
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [taskId, setTaskId] = useState<string | null>(null);
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
-  const [progressMsg, setProgressMsg] = useState('');
-  const [progressVal, setProgressVal] = useState(0);
-  const [taskStatus, setTaskStatus] = useState<'idle' | 'running' | 'completed' | 'failed'>('idle');
-  const [videoUrl, setVideoUrl] = useState<string | null>(null);
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [videoError, setVideoError] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [studioStates, setStudioStates] = useState<Record<StudioKey, StudioJobState>>({
+    image: createInitialStudioJobState(),
+    video: createInitialStudioJobState(),
+  });
+  const studioStatesRef = useRef(studioStates);
+  studioStatesRef.current = studioStates;
+
+  const activeStudio: StudioKey = mode === 'i2i' ? 'image' : 'video';
+  const activeState = studioStates[activeStudio];
+  const {
+    isSubmitting,
+    taskId,
+    selectedTaskId,
+    progressMsg,
+    progressVal,
+    taskStatus,
+    videoUrl,
+    imageUrl,
+    videoError,
+    errorMsg,
+    isCancelling,
+    cancelNotice,
+  } = activeState;
+
+  const updateStudioState = useCallback(
+    (studio: StudioKey, updater: Partial<StudioJobState> | ((prev: StudioJobState) => StudioJobState)) => {
+      setStudioStates((prev) => ({
+        ...prev,
+        [studio]: typeof updater === 'function' ? updater(prev[studio]) : { ...prev[studio], ...updater },
+      }));
+    },
+    []
+  );
+
+  const setErrorMsg = useCallback(
+    (msg: string | null) => updateStudioState(activeStudio, { errorMsg: msg }),
+    [activeStudio, updateStudioState]
+  );
+
+  const setCancelNotice = useCallback(
+    (notice: string | null) => updateStudioState(activeStudio, { cancelNotice: notice }),
+    [activeStudio, updateStudioState]
+  );
+
+  const clearImageStudioInputs = useCallback(() => {
+    setPrompts((prev) => ({ ...prev, i2i: '' }));
+    setImageFiles((prev) => ({ ...prev, i2i: null }));
+    setImagePreviews((prev) => {
+      if (prev.i2i) URL.revokeObjectURL(prev.i2i);
+      return { ...prev, i2i: null };
+    });
+  }, []);
+
   const [previewTask, setPreviewTask] = useState<any | null>(null);
   const [previewVideoError, setPreviewVideoError] = useState(false);
   const [showSignOutModal, setShowSignOutModal] = useState(false);
@@ -292,12 +367,11 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
-  const submitAbortRef = useRef<AbortController | null>(null);
-  const preDispatchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingTaskIdRef = useRef<string | null>(null);
-  const generationRunIdRef = useRef<number>(0);
-  const [isCancelling, setIsCancelling] = useState(false);
-  const [cancelNotice, setCancelNotice] = useState<string | null>(null);
+  const [isVideoWsConnected, setIsVideoWsConnected] = useState(false);
+  const submitAbortRef = useRef<Record<StudioKey, AbortController | null>>({ image: null, video: null });
+  const preDispatchTimerRef = useRef<Record<StudioKey, ReturnType<typeof setTimeout> | null>>({ image: null, video: null });
+  const pendingTaskIdRef = useRef<Record<StudioKey, string | null>>({ image: null, video: null });
+  const generationRunIdRef = useRef<Record<StudioKey, number>>({ image: 0, video: 0 });
   const startFrameInputRef = useRef<HTMLInputElement>(null);
   const endFrameInputRef = useRef<HTMLInputElement>(null);
   const promptTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -352,13 +426,23 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     }
   }, [quota]);
 
+  const isProUser = quota?.plan === 'pro';
+
+  useEffect(() => {
+    if (!isProUser) {
+      if (videoQuality === '2K') setVideoQuality('720p');
+      if (duration === 12) setDuration(5);
+    }
+  }, [isProUser, videoQuality, duration]);
+
   const durationOptions = useMemo(
     () => [5, 8, 12].map((d) => ({
       value: d,
       label: `${d}s`,
       credits: billingCosts.video[videoQuality]?.[d] ?? 20,
+      locked: d === 12 && !isProUser,
     })),
-    [billingCosts, videoQuality]
+    [billingCosts, videoQuality, isProUser]
   );
 
   const qualityOptions = useMemo(
@@ -366,8 +450,9 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       value: q,
       label: q,
       credits: billingCosts.video[q]?.[duration] ?? 20,
+      locked: q === '2K' && !isProUser,
     })),
-    [billingCosts, duration]
+    [billingCosts, duration, isProUser]
   );
 
   const videoModelOptions = useMemo<StudioModelOption[]>(
@@ -456,13 +541,14 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
   useEffect(() => {
     // Check URL for auth_error and mode
     const params = new URLSearchParams(window.location.search);
-    const authError = params.get('auth_error');
-    if (authError) {
-      setErrorMsg(decodeURIComponent(authError));
-    }
     const modeParam = params.get('mode');
+    const initialStudio: StudioKey = modeParam === 't2v' || modeParam === 'i2v' ? 'video' : 'image';
     if (modeParam === 't2v' || modeParam === 'i2v' || modeParam === 'i2i') {
       setMode(modeParam as any);
+    }
+    const authError = params.get('auth_error');
+    if (authError) {
+      updateStudioState(initialStudio, { errorMsg: decodeURIComponent(authError) });
     }
 
     // Check URL for view mode initially
@@ -540,11 +626,13 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
 
     return () => {
       if (wsRef.current) wsRef.current.close();
-      if (preDispatchTimerRef.current) clearTimeout(preDispatchTimerRef.current);
-      if (submitAbortRef.current) submitAbortRef.current.abort();
+      (['image', 'video'] as const).forEach((k) => {
+        if (preDispatchTimerRef.current[k]) clearTimeout(preDispatchTimerRef.current[k]!);
+        if (submitAbortRef.current[k]) submitAbortRef.current[k]!.abort();
+      });
       window.removeEventListener('popstate', handlePopState);
     };
-  }, [activeApiUrl, apiFetch]);
+  }, [activeApiUrl, apiFetch, updateStudioState]);
 
   // Lazy-load tasks only when user opens the My Tasks tab (view === 'history')
   useEffect(() => {
@@ -792,19 +880,9 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     }
   };
 
-  const handleNewCreation = () => {
-    pendingTaskIdRef.current = null;
-    setSelectedTaskId(null);
-    setTaskId(null);
-    setTaskStatus('idle');
-    setIsSubmitting(false);
-    setVideoUrl(null);
-    setImageUrl(null);
-    setVideoError(false);
-    setErrorMsg(null);
-    setCancelNotice(null);
-    setProgressVal(0);
-    setProgressMsg('');
+  const handleNewCreation = (studio: StudioKey = activeStudio) => {
+    pendingTaskIdRef.current[studio] = null;
+    updateStudioState(studio, createInitialStudioJobState());
     setMobileSidebarOpen(false);
     handleBackToStudio();
   };
@@ -829,11 +907,41 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     }
   };
 
-  // Auto-poll running tasks every 4 seconds until completed
+  const hasRunningHistoryTask = useMemo(
+    () =>
+      view === 'history' &&
+      tasksList.some(
+        (t) => t.status === 'running' || t.status === 'processing' || t.status === 'pending'
+      ),
+    [view, tasksList]
+  );
+
+  // Smoothly interpolate video progress between backend/Agnes poll updates without exceeding 92%
   useEffect(() => {
-    const hasRunningTask = tasksList.some(t => t.status === 'running' || t.status === 'processing' || t.status === 'pending') || isSubmitting;
-    
-    if (!hasRunningTask || !user) return;
+    const isVideoRunning = studioStates.video.isSubmitting || studioStates.video.taskStatus === 'running';
+    if (!isVideoRunning) return;
+
+    const timer = setInterval(() => {
+      updateStudioState('video', (prev) => {
+        if (!prev.isSubmitting && prev.taskStatus !== 'running') return prev;
+        if (prev.progressVal >= 90) return prev;
+        const step = prev.progressVal < 25 ? 1.5 : prev.progressVal < 65 ? 1 : 0.5;
+        return { ...prev, progressVal: Math.min(90, prev.progressVal + step) };
+      });
+    }, 900);
+
+    return () => clearInterval(timer);
+  }, [studioStates.video.isSubmitting, studioStates.video.taskStatus, updateStudioState]);
+
+  // Fallback poll only when WS is disconnected during active video gen, or when viewing running tasks in My Tasks
+  useEffect(() => {
+    const needsFallbackPoll = Boolean(
+      (studioStates.video.isSubmitting && !isVideoWsConnected) ||
+      (studioStates.image.isSubmitting && studioStates.image.selectedTaskId) ||
+      hasRunningHistoryTask
+    );
+
+    if (!needsFallbackPoll || !user) return;
 
     const interval = setInterval(async () => {
       try {
@@ -858,40 +966,56 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
               localStorage.setItem('user_tasks', JSON.stringify(data.tasks.slice(0, TASKS_BATCH_SIZE)));
             }
 
-            const targetId = selectedTaskId || taskId;
-            if (targetId) {
+            (['image', 'video'] as const).forEach((studioKey) => {
+              const st = studioStatesRef.current[studioKey];
+              const targetId = st.selectedTaskId || st.taskId;
+              if (!targetId) return;
               const currentTask = data.tasks.find((t: any) => (t.task_id || t.id) === targetId);
               if (currentTask && currentTask.status === 'completed') {
                 const mediaUrl = getValidMediaUrl(currentTask);
                 const isVideo = !isImageTask(currentTask);
 
-                setTaskStatus('completed');
-                setIsSubmitting(false);
-                if (isVideo) {
-                  setVideoUrl(mediaUrl);
-                  setImageUrl(null);
-                  setVideoError(false);
-                } else {
-                  setImageUrl(mediaUrl);
-                  setVideoUrl(null);
+                updateStudioState(studioKey, {
+                  taskStatus: 'completed',
+                  isSubmitting: false,
+                  progressVal: 100,
+                  videoUrl: isVideo ? mediaUrl : null,
+                  imageUrl: isVideo ? null : mediaUrl,
+                  videoError: false,
+                });
+                if (!isVideo) {
+                  clearImageStudioInputs();
                 }
                 refreshProfile();
               } else if (currentTask && currentTask.status === 'failed') {
-                setTaskStatus('failed');
-                setIsSubmitting(false);
-                setErrorMsg(currentTask.error || "Task generation failed. Any held credits were refunded.");
+                updateStudioState(studioKey, {
+                  taskStatus: 'failed',
+                  isSubmitting: false,
+                  errorMsg: currentTask.error || "Task generation failed. Any held credits were refunded.",
+                });
                 refreshProfile();
               }
-            }
+            });
           }
         }
       } catch (err) {
         console.error("Error polling running tasks", err);
       }
-    }, 4000);
+    }, 6000);
 
     return () => clearInterval(interval);
-  }, [tasksList, isSubmitting, user, selectedTaskId, taskId, apiFetch]);
+  }, [
+    studioStates.video.isSubmitting,
+    studioStates.image.isSubmitting,
+    studioStates.image.selectedTaskId,
+    isVideoWsConnected,
+    hasRunningHistoryTask,
+    user,
+    historyTab,
+    apiFetch,
+    updateStudioState,
+    clearImageStudioInputs,
+  ]);
 
   const getValidMediaUrl = (t: any): string | null => {
     if (!t) return null;
@@ -916,35 +1040,42 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
   };
 
   const handleSelectTask = (t: any) => {
-    setErrorMsg(null);
-    setSelectedTaskId(t.task_id || t.id || null);
+    const isVideo = !isImageTask(t);
+    const studioKey: StudioKey = isVideo ? 'video' : 'image';
+    setMode(isVideo ? 'i2v' : 'i2i');
+    const selectedId = t.task_id || t.id || null;
+
     if (t.status === 'completed') {
-      setIsSubmitting(false);
       const mediaUrl = getValidMediaUrl(t);
-      const isVideo = !isImageTask(t);
-      
-      setTaskStatus('completed');
-      if (isVideo) {
-        setVideoUrl(mediaUrl);
-        setImageUrl(null);
-        setVideoError(false);
-      } else {
-        setImageUrl(mediaUrl);
-        setVideoUrl(null);
-      }
+      updateStudioState(studioKey, {
+        errorMsg: null,
+        selectedTaskId: selectedId,
+        isSubmitting: false,
+        taskStatus: 'completed',
+        videoUrl: isVideo ? mediaUrl : null,
+        imageUrl: isVideo ? null : mediaUrl,
+        videoError: false,
+      });
     } else if (t.status === 'failed') {
-      setIsSubmitting(false);
-      setTaskStatus('failed');
-      setErrorMsg("This task generation failed.");
-      setVideoUrl(null);
-      setImageUrl(null);
+      updateStudioState(studioKey, {
+        selectedTaskId: selectedId,
+        isSubmitting: false,
+        taskStatus: 'failed',
+        errorMsg: "This task generation failed.",
+        videoUrl: null,
+        imageUrl: null,
+      });
     } else {
-      setIsSubmitting(true);
-      setTaskStatus('running');
-      setProgressMsg("Task is currently generating...");
-      setProgressVal(0);
-      setVideoUrl(null);
-      setImageUrl(null);
+      updateStudioState(studioKey, {
+        errorMsg: null,
+        selectedTaskId: selectedId,
+        isSubmitting: true,
+        taskStatus: 'running',
+        progressMsg: "Task is currently generating...",
+        progressVal: 0,
+        videoUrl: null,
+        imageUrl: null,
+      });
     }
 
     // Switch view back to studio and close mobile drawer on selection
@@ -965,53 +1096,58 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (mode !== 'i2v' && !prompt.trim()) {
-      setErrorMsg("Please enter a prompt.");
+    const submitMode = mode;
+    const studioKey: StudioKey = submitMode === 'i2i' ? 'image' : 'video';
+
+    if (submitMode === 'i2i' && !prompt.trim()) {
+      updateStudioState(studioKey, { errorMsg: "Please enter a prompt." });
       return;
     }
-    if (mode !== 'i2i' && endImageFile && !imageFile) {
-      setErrorMsg("Please upload a First Frame before adding a Last Frame.");
+    if (submitMode !== 'i2i' && !prompt.trim() && !imageFile) {
+      updateStudioState(studioKey, { errorMsg: "Please enter a prompt or upload a First Frame image." });
       return;
     }
-    if (mode === 'i2v' && !imageFile) {
-      setErrorMsg("Please upload a First Frame image.");
+    if (submitMode !== 'i2i' && endImageFile && !imageFile) {
+      updateStudioState(studioKey, { errorMsg: "Please upload a First Frame before adding a Last Frame." });
       return;
     }
     
     // Check prompt safety / prohibited content
     const safetyErr = checkPromptSafety(prompt);
     if (safetyErr) {
-      setErrorMsg(safetyErr);
+      updateStudioState(studioKey, { errorMsg: safetyErr });
       return;
     }
     
-    setErrorMsg(null);
-    setCancelNotice(null);
-    setIsCancelling(false);
-    setSelectedTaskId(null);
-    setTaskId(null);
-    setIsSubmitting(true);
-    setTaskStatus('idle');
-    setVideoUrl(null);
-    setImageUrl(null);
-    setVideoError(false);
-    setProgressVal(0);
-    setProgressMsg('Preparing generation...');
+    updateStudioState(studioKey, {
+      errorMsg: null,
+      cancelNotice: null,
+      isCancelling: false,
+      selectedTaskId: null,
+      taskId: null,
+      isSubmitting: true,
+      taskStatus: 'idle',
+      videoUrl: null,
+      imageUrl: null,
+      videoError: false,
+      progressVal: 0,
+      progressMsg: 'Preparing generation...',
+    });
 
-    const runId = ++generationRunIdRef.current;
+    const runId = ++generationRunIdRef.current[studioKey];
     const clientTaskId =
       typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function'
         ? Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('')
         : `${Date.now().toString(16)}${Math.floor(Math.random() * 0xffff).toString(16).padStart(4, '0')}`.slice(0, 16);
-    pendingTaskIdRef.current = clientTaskId;
+    pendingTaskIdRef.current[studioKey] = clientTaskId;
 
-    if (preDispatchTimerRef.current) {
-      clearTimeout(preDispatchTimerRef.current);
-      preDispatchTimerRef.current = null;
+    if (preDispatchTimerRef.current[studioKey]) {
+      clearTimeout(preDispatchTimerRef.current[studioKey]!);
+      preDispatchTimerRef.current[studioKey] = null;
     }
-    if (submitAbortRef.current) {
-      submitAbortRef.current.abort();
-      submitAbortRef.current = null;
+    if (submitAbortRef.current[studioKey]) {
+      submitAbortRef.current[studioKey]!.abort();
+      submitAbortRef.current[studioKey] = null;
     }
 
     if (typeof window !== 'undefined' && window.innerWidth < 768) {
@@ -1028,18 +1164,20 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     const aspectVal = aspectMap[resolution] || '1:1';
 
     const form = new FormData();
-    const isKeyframeVideo = mode !== 'i2i' && Boolean(imageFile && endImageFile);
+    const isKeyframeVideo = submitMode !== 'i2i' && Boolean(imageFile && endImageFile);
     const requestMode =
-      mode === 'i2i'
+      submitMode === 'i2i'
         ? imageFile
           ? 'i2i'
           : 't2i'
         : isKeyframeVideo
           ? 'keyframes'
-          : mode;
+          : imageFile
+            ? 'i2v'
+            : 't2v';
     form.append('mode', requestMode);
     if (prompt.trim()) form.append('prompt', prompt);
-    if (mode !== 'i2i') {
+    if (submitMode !== 'i2i') {
       form.append('duration', duration.toString());
       form.append('video_quality', videoQuality);
       const [w, h] = resolution.split('x');
@@ -1059,7 +1197,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     if (isKeyframeVideo && endImageFile) {
       form.append('end_frame_image', endImageFile);
     }
-    if (mode !== 'i2i') {
+    if (submitMode !== 'i2i') {
       form.append('video_model', videoModel);
     } else {
       form.append('image_model', imageModel);
@@ -1068,40 +1206,42 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     try {
       // Brief pre-flight window so accidental taps can cancel with zero API call or credit hold
       await new Promise<void>((resolve) => {
-        preDispatchTimerRef.current = setTimeout(() => {
-          preDispatchTimerRef.current = null;
+        preDispatchTimerRef.current[studioKey] = setTimeout(() => {
+          preDispatchTimerRef.current[studioKey] = null;
           resolve();
         }, 1500);
       });
-      if (generationRunIdRef.current !== runId) return;
+      if (generationRunIdRef.current[studioKey] !== runId) return;
 
       const controller = new AbortController();
-      submitAbortRef.current = controller;
+      submitAbortRef.current[studioKey] = controller;
 
-      if (mode === 'i2i') {
-        setProgressMsg('Generating image...');
+      if (submitMode === 'i2i') {
+        updateStudioState(studioKey, { progressMsg: 'Generating image...' });
         const res = await apiFetch('/tasks/image', {
           method: 'POST',
           body: form,
           signal: controller.signal,
         });
-        if (generationRunIdRef.current !== runId) return;
+        if (generationRunIdRef.current[studioKey] !== runId) return;
         
         if (res.status === 401) {
-          setErrorMsg("Your session has expired. Please sign in again.");
-          setIsSubmitting(false);
-          setTaskStatus('idle');
+          updateStudioState(studioKey, {
+            errorMsg: "Your session has expired. Please sign in again.",
+            isSubmitting: false,
+            taskStatus: 'idle',
+          });
           return;
         }
 
         const data = await res.json();
-        if (generationRunIdRef.current !== runId) return;
+        if (generationRunIdRef.current[studioKey] !== runId) return;
         if (!res.ok) {
           const errCode = data?.data?.error_code;
           const msg = data.message || data.detail || (typeof data.data === 'string' ? data.data : "Failed to generate image");
-          if (res.status === 402 || res.status === 429) {
+          if (res.status === 402 || res.status === 403 || res.status === 429) {
             refreshProfile();
-            if (errCode === 'INSUFFICIENT_CREDITS') {
+            if (errCode === 'INSUFFICIENT_CREDITS' || res.status === 403) {
               setUpgradeReason(msg);
               setShowUpgradeModal(true);
             }
@@ -1110,38 +1250,49 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
         }
         
         if (data.ok) {
-          pendingTaskIdRef.current = null;
-          if (data.format === 'url') setImageUrl(data.url);
-          else if (data.format === 'b64') setImageUrl(`data:image/${data.ext || 'png'};base64,${data.base64}`);
-          setTaskStatus('completed');
-          setIsSubmitting(false);
+          pendingTaskIdRef.current[studioKey] = null;
+          const nextImageUrl =
+            data.format === 'url'
+              ? data.url
+              : data.format === 'b64'
+                ? `data:image/${data.ext || 'png'};base64,${data.base64}`
+                : null;
+          updateStudioState(studioKey, {
+            imageUrl: nextImageUrl,
+            videoUrl: null,
+            taskStatus: 'completed',
+            isSubmitting: false,
+          });
+          clearImageStudioInputs();
           fetchTasks(true, historyTab, true); // Refresh sidebar tasks
           refreshProfile(); // Update daily credit count
         }
       } else {
-        setProgressMsg('Submitting task...');
+        updateStudioState(studioKey, { progressMsg: 'Submitting task...' });
         const res = await apiFetch('/tasks/simple', {
           method: 'POST',
           body: form,
           signal: controller.signal,
         });
-        if (generationRunIdRef.current !== runId) return;
+        if (generationRunIdRef.current[studioKey] !== runId) return;
         
         if (res.status === 401) {
-          setErrorMsg("Your session has expired. Please sign in again.");
-          setIsSubmitting(false);
-          setTaskStatus('idle');
+          updateStudioState(studioKey, {
+            errorMsg: "Your session has expired. Please sign in again.",
+            isSubmitting: false,
+            taskStatus: 'idle',
+          });
           return;
         }
 
         const data = await res.json();
-        if (generationRunIdRef.current !== runId) return;
+        if (generationRunIdRef.current[studioKey] !== runId) return;
         if (!res.ok) {
           const errCode = data?.data?.error_code;
           const msg = data.message || data.detail || (typeof data.data === 'string' ? data.data : "Failed to submit task");
-          if (res.status === 402 || res.status === 429) {
+          if (res.status === 402 || res.status === 403 || res.status === 429) {
             refreshProfile();
-            if (errCode === 'INSUFFICIENT_CREDITS') {
+            if (errCode === 'INSUFFICIENT_CREDITS' || res.status === 403) {
               setUpgradeReason(msg);
               setShowUpgradeModal(true);
             }
@@ -1150,59 +1301,69 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
         }
         
         if (data.ok && data.task_id) {
-          pendingTaskIdRef.current = data.task_id;
-          setTaskId(data.task_id);
-          connectWebSocket(data.task_id);
+          pendingTaskIdRef.current[studioKey] = data.task_id;
+          updateStudioState(studioKey, { taskId: data.task_id });
+          connectWebSocket(data.task_id, studioKey);
           refreshProfile();
         }
       }
     } catch (err: any) {
-      if (err?.name === 'AbortError' || generationRunIdRef.current !== runId) {
+      if (err?.name === 'AbortError' || generationRunIdRef.current[studioKey] !== runId) {
         return;
       }
-      pendingTaskIdRef.current = null;
-      setErrorMsg(err.message || "An error occurred");
-      setIsSubmitting(false);
-      setTaskStatus('failed');
+      pendingTaskIdRef.current[studioKey] = null;
+      updateStudioState(studioKey, {
+        errorMsg: err.message || "An error occurred",
+        isSubmitting: false,
+        taskStatus: 'failed',
+      });
     } finally {
-      if (submitAbortRef.current && generationRunIdRef.current === runId) {
-        submitAbortRef.current = null;
+      if (submitAbortRef.current[studioKey] && generationRunIdRef.current[studioKey] === runId) {
+        submitAbortRef.current[studioKey] = null;
       }
     }
   };
 
   const handleCancelGeneration = async () => {
-    if (isCancelling) return;
-    const activeId = taskId || pendingTaskIdRef.current;
-    const wasQueuedLocally = preDispatchTimerRef.current !== null;
-    generationRunIdRef.current += 1;
+    const studioKey = activeStudio;
+    const currentState = studioStatesRef.current[studioKey];
+    if (currentState.isCancelling) return;
+    const activeId = currentState.taskId || pendingTaskIdRef.current[studioKey];
+    const wasQueuedLocally = preDispatchTimerRef.current[studioKey] !== null;
+    generationRunIdRef.current[studioKey] += 1;
 
-    if (preDispatchTimerRef.current) {
-      clearTimeout(preDispatchTimerRef.current);
-      preDispatchTimerRef.current = null;
+    if (preDispatchTimerRef.current[studioKey]) {
+      clearTimeout(preDispatchTimerRef.current[studioKey]!);
+      preDispatchTimerRef.current[studioKey] = null;
     }
-    if (submitAbortRef.current) {
-      submitAbortRef.current.abort();
-      submitAbortRef.current = null;
+    if (submitAbortRef.current[studioKey]) {
+      submitAbortRef.current[studioKey]!.abort();
+      submitAbortRef.current[studioKey] = null;
     }
-    if (wsRef.current) {
-      wsRef.current.close();
+    if (studioKey === 'video' && wsRef.current) {
+      const oldWs = wsRef.current;
       wsRef.current = null;
+      setIsVideoWsConnected(false);
+      oldWs.close();
     }
 
     if (wasQueuedLocally || !activeId) {
-      pendingTaskIdRef.current = null;
-      setIsSubmitting(false);
-      setTaskStatus('idle');
-      setTaskId(null);
-      setProgressVal(0);
-      setProgressMsg('');
-      setCancelNotice('Generation cancelled — no credits were used.');
+      pendingTaskIdRef.current[studioKey] = null;
+      updateStudioState(studioKey, {
+        isSubmitting: false,
+        taskStatus: 'idle',
+        taskId: null,
+        progressVal: 0,
+        progressMsg: '',
+        cancelNotice: 'Generation cancelled — no credits were used.',
+      });
       return;
     }
 
-    setIsCancelling(true);
-    setProgressMsg('Cancelling & refunding credits...');
+    updateStudioState(studioKey, {
+      isCancelling: true,
+      progressMsg: 'Cancelling & refunding credits...',
+    });
     let noticeMsg = 'Generation cancelled — held credits refunded.';
     try {
       const stopRes = await apiFetch(`/tasks/${activeId}/stop`, { method: 'POST' }, true);
@@ -1212,30 +1373,48 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     } catch (err) {
       console.warn('Cancel stop request warning:', err);
     } finally {
-      pendingTaskIdRef.current = null;
-      setIsCancelling(false);
-      setIsSubmitting(false);
-      setTaskStatus('idle');
-      setTaskId(null);
-      setProgressVal(0);
-      setProgressMsg('');
-      setCancelNotice(noticeMsg);
+      pendingTaskIdRef.current[studioKey] = null;
+      updateStudioState(studioKey, {
+        isCancelling: false,
+        isSubmitting: false,
+        taskStatus: 'idle',
+        taskId: null,
+        progressVal: 0,
+        progressMsg: '',
+        cancelNotice: noticeMsg,
+      });
       await refreshProfile();
       fetchTasks(true, historyTab, true);
     }
   };
 
-  const connectWebSocket = (id: string) => {
+  const connectWebSocket = (id: string, studioKey: StudioKey = 'video') => {
     if (wsRef.current) {
-      wsRef.current.close();
+      const prevWs = wsRef.current;
       wsRef.current = null;
+      prevWs.close();
     }
-    setTaskStatus('running');
-    setProgressMsg('Connecting to generation service...');
+    setIsVideoWsConnected(false);
+    updateStudioState(studioKey, (prev) => ({
+      ...prev,
+      taskStatus: 'running',
+      progressVal: Math.max(prev.progressVal, 5),
+      progressMsg: 'Connecting to generation service...',
+    }));
     
     const wsBaseUrl = activeApiUrl.replace('http', 'ws');
     const ws = new WebSocket(`${wsBaseUrl}/ws/${id}`);
     wsRef.current = ws;
+
+    ws.onopen = () => {
+      if (wsRef.current !== ws) return;
+      setIsVideoWsConnected(true);
+      updateStudioState(studioKey, (prev) => ({
+        ...prev,
+        progressVal: Math.max(prev.progressVal, 10),
+        progressMsg: prev.progressVal > 10 ? prev.progressMsg : 'Submitting to video engine...',
+      }));
+    };
 
     ws.onmessage = (e) => {
       if (wsRef.current !== ws) return;
@@ -1245,16 +1424,34 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       } catch {
         return;
       }
-      if (msg.progress !== undefined) setProgressVal(msg.progress * 100);
-      if (msg.message) setProgressMsg(msg.message);
+      if (msg.progress !== undefined || msg.message) {
+        const incomingPct =
+          msg.progress !== undefined ? Math.min(100, Math.max(0, Number(msg.progress) * 100)) : undefined;
+        updateStudioState(studioKey, (prev) => ({
+          ...prev,
+          progressVal: incomingPct !== undefined ? Math.max(prev.progressVal, incomingPct) : prev.progressVal,
+          progressMsg: msg.message || prev.progressMsg,
+        }));
+      }
       
       if (msg.status === 'completed') {
-        setTaskStatus('completed');
-        setSelectedTaskId(id);
-        const directMediaUrl = msg.video_url || msg.cloudinary_url || msg.url || msg.media_url || msg.result_url || `${activeApiUrl}/video/${id}`;
-        setVideoUrl(directMediaUrl);
-        setVideoError(false);
-        setIsSubmitting(false);
+        const directMediaUrl =
+          msg.data?.video_url ||
+          msg.video_url ||
+          msg.cloudinary_url ||
+          msg.url ||
+          msg.media_url ||
+          msg.result_url ||
+          `${activeApiUrl}/video/${id}`;
+        updateStudioState(studioKey, {
+          taskStatus: 'completed',
+          selectedTaskId: id,
+          progressVal: 100,
+          videoUrl: directMediaUrl,
+          imageUrl: null,
+          videoError: false,
+          isSubmitting: false,
+        });
         
         // Fetch fresh top batch and update video URL if task record has direct CDN URL
         apiFetch(`/tasks?limit=${TASKS_BATCH_SIZE}&offset=0&category=${historyTab}`).then(async (res) => {
@@ -1282,7 +1479,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                 if (match) {
                   const cdnUrl = match.video_url || match.cloudinary_url || match.url;
                   if (cdnUrl) {
-                    setVideoUrl(cdnUrl);
+                    updateStudioState(studioKey, { videoUrl: cdnUrl });
                   }
                 }
               }
@@ -1293,29 +1490,44 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
         });
 
         refreshProfile(); // Update daily credit count
+        wsRef.current = null;
+        setIsVideoWsConnected(false);
         ws.close();
       } else if (msg.status === 'failed') {
-        setTaskStatus('failed');
-        setErrorMsg('Video generation failed. Any held credits were refunded.');
-        setIsSubmitting(false);
+        updateStudioState(studioKey, {
+          taskStatus: 'failed',
+          errorMsg: msg.message || 'Video generation failed. Any held credits were refunded.',
+          isSubmitting: false,
+        });
         fetchTasks(true, historyTab, true); // Refresh sidebar tasks
         refreshProfile(); // Reflect refunded quota/credits
+        wsRef.current = null;
+        setIsVideoWsConnected(false);
         ws.close();
       }
     };
 
+    ws.onerror = () => {
+      if (wsRef.current !== ws) return;
+      setIsVideoWsConnected(false);
+    };
+
     ws.onclose = (e) => {
       if (wsRef.current !== ws) return;
+      wsRef.current = null;
+      setIsVideoWsConnected(false);
       if (e.code === 4001) {
-        setErrorMsg("Authentication failed. Please log in again.");
-        setIsSubmitting(false);
-        setTaskStatus('failed');
+        updateStudioState(studioKey, {
+          errorMsg: "Authentication failed. Please log in again.",
+          isSubmitting: false,
+          taskStatus: 'failed',
+        });
       } else if (e.code === 4003) {
-        setErrorMsg("Access denied to this task.");
-        setIsSubmitting(false);
-        setTaskStatus('failed');
-      } else {
-        fetchTasks();
+        updateStudioState(studioKey, {
+          errorMsg: "Access denied to this task.",
+          isSubmitting: false,
+          taskStatus: 'failed',
+        });
       }
     };
   };
@@ -1493,9 +1705,9 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
             type="button"
             onClick={() => {
               setMode('i2i');
-              setErrorMsg(null);
-              if (selectedTaskId) {
-                handleNewCreation();
+              updateStudioState('image', { errorMsg: null });
+              if (studioStates.image.selectedTaskId) {
+                handleNewCreation('image');
               } else {
                 setMobileSidebarOpen(false);
                 handleBackToStudio();
@@ -1523,9 +1735,9 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
             type="button"
             onClick={() => {
               setMode('i2v');
-              setErrorMsg(null);
-              if (selectedTaskId) {
-                handleNewCreation();
+              updateStudioState('video', { errorMsg: null });
+              if (studioStates.video.selectedTaskId) {
+                handleNewCreation('video');
               } else {
                 setMobileSidebarOpen(false);
                 handleBackToStudio();
@@ -2025,16 +2237,16 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                   <span className="text-[10px] font-black text-slate-800 uppercase tracking-[0.4em] animate-pulse">
                     {progressMsg || 'Sending to AI Service'}
                   </span>
-                  {progressVal > 0 && (
-                    <div className="w-48 mt-4">
+                  {(isVideoMode || progressVal > 0) && (
+                    <div className="w-56 mt-4">
                       <div className="flex justify-between text-[9px] font-black text-slate-700 uppercase tracking-widest mb-1.5">
                         <span>Progress</span>
-                        <span>{progressVal.toFixed(0)}%</span>
+                        <span>{Math.round(Math.max(0, Math.min(100, progressVal)))}%</span>
                       </div>
                       <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
                         <div
-                          className="h-full bg-slate-900 transition-all duration-300 ease-out rounded-full"
-                          style={{ width: `${progressVal}%` }}
+                          className="h-full bg-amber-500 transition-all duration-700 ease-out rounded-full"
+                          style={{ width: `${Math.max(4, Math.min(100, progressVal))}%` }}
                         />
                       </div>
                     </div>
@@ -2067,12 +2279,11 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                             <button
                               type="button"
                               onClick={() => {
-                                setVideoError(false);
-                                setVideoUrl(prev => {
-                                  if (!prev) return prev;
-                                  const clean = prev.split('?retry=')[0];
-                                  return `${clean}?retry=${Date.now()}`;
-                                });
+                                updateStudioState('video', (prev) => ({
+                                  ...prev,
+                                  videoError: false,
+                                  videoUrl: prev.videoUrl ? `${prev.videoUrl.split('?retry=')[0]}?retry=${Date.now()}` : prev.videoUrl,
+                                }));
                               }}
                               className="mt-2 bg-white hover:bg-slate-100 text-slate-950 font-black text-xs px-4 py-2 rounded-xl transition-all flex items-center gap-2 cursor-pointer shadow-md"
                             >
@@ -2093,7 +2304,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                           preload="auto"
                           onError={() => {
                             console.warn("Video stream load error", videoUrl);
-                            setVideoError(true);
+                            updateStudioState('video', { videoError: true });
                           }}
                           className="w-full h-full object-contain"
                         />
@@ -2568,7 +2779,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                   type="button"
                   onClick={() => {
                     setMode('i2i');
-                    setErrorMsg(null);
+                    updateStudioState('image', { errorMsg: null });
                   }}
                   className={`h-7 px-2.5 rounded-full text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
                     !isVideoMode
@@ -2583,7 +2794,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                   type="button"
                   onClick={() => {
                     setMode('i2v');
-                    setErrorMsg(null);
+                    updateStudioState('video', { errorMsg: null });
                   }}
                   className={`h-7 px-2.5 rounded-full text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
                     isVideoMode
@@ -2686,20 +2897,39 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                             aria-selected={videoQuality === opt.value}
                             type="button"
                             onClick={() => {
+                              if (opt.locked) {
+                                setShowQualityDropdown(false);
+                                setUpgradeReason('2K Ultra HD video generation is available on the Pro plan.');
+                                setShowUpgradeModal(true);
+                                return;
+                              }
                               setVideoQuality(opt.value);
                               setShowQualityDropdown(false);
                             }}
                             className={`w-full text-left px-3.5 py-3 md:py-2.5 min-h-[44px] text-[11px] font-bold transition-all border-b border-slate-100 last:border-0 flex items-center justify-between gap-2 cursor-pointer ${
-                              videoQuality === opt.value
-                                ? "bg-slate-100 text-slate-950 font-black"
-                                : "bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950"
+                              opt.locked
+                                ? "bg-slate-50/70 text-slate-400 hover:bg-slate-100/80"
+                                : videoQuality === opt.value
+                                  ? "bg-slate-100 text-slate-950 font-black"
+                                  : "bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950"
                             }`}
                           >
-                            <span>{opt.label}</span>
+                            <span className="inline-flex items-center gap-1.5">
+                              {opt.locked && <Lock className="w-3 h-3 text-slate-400 shrink-0" />}
+                              <span>{opt.label}</span>
+                            </span>
                             <span className="inline-flex items-center gap-1 text-xs font-black text-slate-800">
-                              <span>{opt.credits}</span>
-                              <CreditIcon className="w-3.5 h-3.5 shrink-0" />
-                              {videoQuality === opt.value && <Check className="w-3.5 h-3.5 text-slate-900 shrink-0" />}
+                              {opt.locked ? (
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded-full">
+                                  Pro
+                                </span>
+                              ) : (
+                                <>
+                                  <span>{opt.credits}</span>
+                                  <CreditIcon className="w-3.5 h-3.5 shrink-0" />
+                                  {videoQuality === opt.value && <Check className="w-3.5 h-3.5 text-slate-900 shrink-0" />}
+                                </>
+                              )}
                             </span>
                           </button>
                         ))}
@@ -2745,20 +2975,39 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                             aria-selected={duration === opt.value}
                             type="button"
                             onClick={() => {
+                              if (opt.locked) {
+                                setShowDurationDropdown(false);
+                                setUpgradeReason('12-second video generation is available on the Pro plan.');
+                                setShowUpgradeModal(true);
+                                return;
+                              }
                               setDuration(opt.value);
                               setShowDurationDropdown(false);
                             }}
                             className={`w-full text-left px-3.5 py-3 md:py-2.5 min-h-[44px] text-[11px] font-bold transition-all border-b border-slate-100 last:border-0 flex items-center justify-between gap-2 cursor-pointer ${
-                              duration === opt.value
-                                ? "bg-slate-100 text-slate-950 font-black"
-                                : "bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950"
+                              opt.locked
+                                ? "bg-slate-50/70 text-slate-400 hover:bg-slate-100/80"
+                                : duration === opt.value
+                                  ? "bg-slate-100 text-slate-950 font-black"
+                                  : "bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950"
                             }`}
                           >
-                            <span>{opt.label}</span>
+                            <span className="inline-flex items-center gap-1.5">
+                              {opt.locked && <Lock className="w-3 h-3 text-slate-400 shrink-0" />}
+                              <span>{opt.label}</span>
+                            </span>
                             <span className="inline-flex items-center gap-1 text-xs font-black text-slate-800">
-                              <span>{opt.credits}</span>
-                              <CreditIcon className="w-3.5 h-3.5 shrink-0" />
-                              {duration === opt.value && <Check className="w-3.5 h-3.5 text-slate-900 shrink-0" />}
+                              {opt.locked ? (
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded-full">
+                                  Pro
+                                </span>
+                              ) : (
+                                <>
+                                  <span>{opt.credits}</span>
+                                  <CreditIcon className="w-3.5 h-3.5 shrink-0" />
+                                  {duration === opt.value && <Check className="w-3.5 h-3.5 text-slate-900 shrink-0" />}
+                                </>
+                              )}
                             </span>
                           </button>
                         ))}
@@ -2990,7 +3239,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                   Amber AI Pro Plan
                 </p>
                 <h3 className="text-lg font-black text-slate-900 leading-tight">
-                  Get 1,000 Credits Every Month
+                  Get 1,000 Credits Instantly
                 </h3>
               </div>
             </div>
@@ -3005,13 +3254,13 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
               <div className="flex items-baseline justify-between border-b border-slate-200 pb-2.5">
                 <span className="font-black text-slate-900 uppercase tracking-wide">Amber Pro</span>
                 <span className="text-xl font-black text-slate-950">
-                  $15<span className="text-xs font-semibold text-slate-500">/month</span>
+                  $15<span className="text-xs font-semibold text-slate-500"> / 1,000 credits</span>
                 </span>
               </div>
               <ul className="space-y-1.5 text-slate-700 font-medium">
                 <li className="flex items-center gap-2">
                   <Zap className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  <span><strong>1,000 monthly credits</strong> (up to 250 images or 50 AI videos)</span>
+                  <span><strong>1,000 credits added straight away</strong> (up to 250 images or 50 AI videos)</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -3019,7 +3268,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>Generate in <strong>720p, 1080p, 1K &amp; 2K</strong> up to <strong>12s</strong></span>
+                  <span>Unlock <strong>2K Ultra HD &amp; 12s</strong> video clips</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -3033,7 +3282,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                 href="/pricing"
                 className="flex-1 py-3 px-4 bg-slate-950 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider rounded-xl text-center transition-colors shadow-sm"
               >
-                View Pro Plan ($15/mo)
+                View Pro Plan ($15)
               </a>
               <button
                 type="button"

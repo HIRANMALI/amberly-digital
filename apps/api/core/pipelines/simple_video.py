@@ -56,7 +56,7 @@ class SimpleVideoPipeline(BasePipeline):
                 status=StepStatus.COMPLETED,
                 final_video_file=video_path,
             )
-            await self._emit("done", "completed", "Video generation completed!", 1.0, {"final_video": video_path})
+            await self._emit("done", "running", "Finalizing & uploading video...", 0.95, {"final_video": video_path})
             return video_path
 
         except (PipelineShutdown, VideoCancelledError) as e:
@@ -104,6 +104,36 @@ class SimpleVideoPipeline(BasePipeline):
                 pass
         return None
 
+    def _make_agnes_progress_cb(self):
+        """Bridge AgnesVideoAPI synchronous poll updates into async pipeline progress events."""
+        loop = asyncio.get_running_loop()
+        last_key = None
+
+        def _on_agnes_progress(status: str, progress: float, _curl: str) -> None:
+            nonlocal last_key
+            try:
+                pct = max(0.0, min(100.0, float(progress or 0)))
+            except (TypeError, ValueError):
+                pct = 0.0
+            norm_status = (status or "processing").strip().lower()
+            mapped = min(0.92, 0.25 + (pct / 100.0) * 0.67)
+            if norm_status == "completed":
+                mapped = 0.92
+            key = (norm_status, round(pct))
+            if key == last_key:
+                return
+            last_key = key
+
+            if pct > 0:
+                msg = f"Generating video ({int(round(pct))}%)..."
+            elif norm_status in ("queued", "pending"):
+                msg = "Queued on video engine..."
+            else:
+                msg = "Rendering video..."
+            loop.create_task(self._emit("video_gen", "running", msg, mapped))
+
+        return _on_agnes_progress
+
     async def _submit_and_wait(self) -> str:
         """Submit video task and wait for completion. Supports resume."""
         video_path = os.path.join(self.working_dir, "final_video.mp4")
@@ -125,8 +155,10 @@ class SimpleVideoPipeline(BasePipeline):
             logger.info(f"[Simple] Resuming from saved task.json video_id: {saved_video_id}")
             state.video_id = saved_video_id
             self.task_manager.update_state(video_id=saved_video_id)
-            await self._emit("video_gen", "running", f"Resuming polling for video task {saved_video_id[:16]}...", 0.3)
-            video_output = await self.video_api.wait_for_video(saved_video_id)
+            await self._emit("video_gen", "running", f"Resuming polling for video task {saved_video_id[:16]}...", 0.25)
+            video_output = await self.video_api.wait_for_video(
+                saved_video_id, progress_callback=self._make_agnes_progress_cb()
+            )
             video_output.save(video_path)
             return video_path
 
@@ -134,8 +166,10 @@ class SimpleVideoPipeline(BasePipeline):
         if state.video_id:
             logger.info(f"[Simple] Resuming from state video_id: {state.video_id}")
             self._save_task(state.video_id)
-            await self._emit("video_gen", "running", f"Resuming polling for video task {state.video_id[:16]}...", 0.3)
-            video_output = await self.video_api.wait_for_video(state.video_id)
+            await self._emit("video_gen", "running", f"Resuming polling for video task {state.video_id[:16]}...", 0.25)
+            video_output = await self.video_api.wait_for_video(
+                state.video_id, progress_callback=self._make_agnes_progress_cb()
+            )
             video_output.save(video_path)
             return video_path
 
@@ -170,12 +204,14 @@ class SimpleVideoPipeline(BasePipeline):
         self._save_task(video_id)
         self.task_manager.update_state(video_id=video_id)
 
-        await self._emit("video_gen", "running", f"Waiting for video generation {video_id[:16]}...", 0.3)
+        await self._emit("video_gen", "running", "Queued on video engine...", 0.25)
 
-        video_output = await self.video_api.wait_for_video(video_id)
+        video_output = await self.video_api.wait_for_video(
+            video_id, progress_callback=self._make_agnes_progress_cb()
+        )
         if self._is_shutdown():
             raise PipelineShutdown("Stopped by user")
         video_output.save(video_path)
 
-        await self._emit("video_gen", "completed", "Video generation completed", 0.9)
+        await self._emit("video_gen", "running", "Finalizing video...", 0.94)
         return video_path

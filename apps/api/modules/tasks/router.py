@@ -46,6 +46,7 @@ logger = logging.getLogger(__name__)
 active_connections: Dict[str, WebSocket] = {}
 active_pipelines: Dict[str, BasePipeline] = {}
 active_image_tasks: Dict[str, asyncio.Event] = {}
+latest_task_progress: Dict[str, dict] = {}
 cancelled_task_ids: set[tuple[str, str]] = set()
 shutdown_event = asyncio.Event()
 background_upload_tasks = set()
@@ -164,20 +165,26 @@ def _parse_duration(user_requirement: str) -> int:
 
 
 def _make_progress_callback(task_id: str, ws: Optional[WebSocket] = None):
-    """Create progress callback function. Prioritize passed ws, otherwise search active_connections."""
+    """Create progress callback function, caching latest progress for late-connecting WebSockets."""
     async def progress_callback(step: str, status: str, message: str, progress: float, data: dict):
+        event = {
+            "type": "progress",
+            "task_id": task_id,
+            "step": step,
+            "status": status,
+            "message": message,
+            "progress": progress,
+            "data": data,
+        }
+        if len(latest_task_progress) > 200:
+            oldest_key = next(iter(latest_task_progress), None)
+            if oldest_key:
+                latest_task_progress.pop(oldest_key, None)
+        latest_task_progress[task_id] = event
         try:
             target_ws = ws or active_connections.get(task_id)
             if target_ws:
-                await target_ws.send_json({
-                    "type": "progress",
-                    "task_id": task_id,
-                    "step": step,
-                    "status": status,
-                    "message": message,
-                    "progress": progress,
-                    "data": data,
-                })
+                await target_ws.send_json(event)
         except Exception:
             pass
     return progress_callback
@@ -302,14 +309,24 @@ async def _run_pipeline(pipeline: BasePipeline, state: BaseTaskState):
             raise PipelineShutdown("Stopped by user")
 
         # Update db status to completed
+        video_url = ""
         try:
             async with AsyncSessionLocal() as db:
                 db_task = await get_task_by_internal_id(db, pipeline.task_id)
                 if db_task and db_task.status != "failed" and db_task.refunded_at is None:
-                    video_url = getattr(pipeline.task_manager.get_state(), "cloudinary_url", "")
+                    video_url = getattr(pipeline.task_manager.get_state(), "cloudinary_url", "") or ""
                     await update_task(db, db_task, TaskUpdate(status="completed", video_url=video_url or None))
         except Exception as e:
             logger.warning(f"[Pipeline] Failed to set task status to completed in DB: {e}")
+
+        if pipeline.progress_callback:
+            await pipeline.progress_callback(
+                "done",
+                "completed",
+                "Video generation completed!",
+                1.0,
+                {"video_url": video_url} if video_url else {},
+            )
 
     except PipelineShutdown:
         logger.info(f"[Pipeline] Task {pipeline.task_id} stopped by user — failing & refunding credits")
@@ -373,25 +390,16 @@ async def websocket_endpoint(websocket: WebSocket, task_id: str):
     logger.info(f"[WS] Client connected for task {task_id} (user={user.id})")
     active_connections[task_id] = websocket
 
-    async def progress_callback(step: str, status: str, message: str, progress: float, data: dict):
-        try:
-            target_ws = active_connections.get(task_id)
-            if target_ws:
-                await target_ws.send_json({
-                    "type": "progress",
-                    "task_id": task_id,
-                    "step": step,
-                    "status": status,
-                    "message": message,
-                    "progress": progress,
-                    "data": data,
-                })
-        except Exception:
-            pass
-
     if task_id in active_pipelines:
         logger.info(f"[WS] Binding existing pipeline for task {task_id}")
-        active_pipelines[task_id].progress_callback = progress_callback
+        active_pipelines[task_id].progress_callback = _make_progress_callback(task_id)
+
+    cached_event = latest_task_progress.get(task_id)
+    if cached_event:
+        try:
+            await websocket.send_json(cached_event)
+        except Exception:
+            pass
 
     try:
         while True:
@@ -751,9 +759,11 @@ async def create_simple_task(
         height=video_height,
         duration=duration,
         pipeline_type="simple",
+        user_plan=current_user.plan,
     )
     if denial:
-        raise HTTPException(status_code=400, detail=denial)
+        status_code = 403 if "Pro" in denial else 400
+        raise HTTPException(status_code=status_code, detail=denial)
 
     video_model_val = spec.model
     video_width, video_height = _hd_dimensions_for_quality(spec.quality, video_width, video_height)
@@ -893,9 +903,7 @@ async def create_simple_task(
 
         pipeline = _create_pipeline_for_type(TaskType.SIMPLE, api_key, task_id, dir_name, video_model=video_model_val)
         active_pipelines[task_id] = pipeline
-
-        if task_id in active_connections:
-            pipeline.progress_callback = _make_progress_callback(task_id)
+        pipeline.progress_callback = _make_progress_callback(task_id)
 
         asyncio.create_task(_run_pipeline(pipeline, state))
     except HTTPException:
@@ -967,9 +975,11 @@ async def create_creative_task(
         height=video_height,
         duration=parsed_duration,
         pipeline_type="creative",
+        user_plan=current_user.plan,
     )
     if denial:
-        raise HTTPException(status_code=400, detail=denial)
+        status_code = 403 if "Pro" in denial else 400
+        raise HTTPException(status_code=status_code, detail=denial)
 
     # Build audio configuration
     subtitle_style = SubtitleStyle(
@@ -1028,9 +1038,7 @@ async def create_creative_task(
     try:
         pipeline = _create_pipeline_for_type(TaskType.CREATIVE, api_key, task_id, dir_name)
         active_pipelines[task_id] = pipeline
-
-        if task_id in active_connections:
-            pipeline.progress_callback = _make_progress_callback(task_id)
+        pipeline.progress_callback = _make_progress_callback(task_id)
 
         asyncio.create_task(_run_pipeline(pipeline, state))
     except asyncio.CancelledError:
@@ -1084,9 +1092,11 @@ async def create_manuscript_task(
         height=video_height,
         duration=video_duration,
         pipeline_type="manuscript",
+        user_plan=current_user.plan,
     )
     if denial:
-        raise HTTPException(status_code=400, detail=denial)
+        status_code = 403 if "Pro" in denial else 400
+        raise HTTPException(status_code=status_code, detail=denial)
 
     task_id = uuid.uuid4().hex[:12]
     name = creative_name.strip() if creative_name else f"manuscript_{task_id}"
@@ -1134,9 +1144,7 @@ async def create_manuscript_task(
     try:
         pipeline = _create_pipeline_for_type(TaskType.MANUSCRIPT, api_key, task_id, dir_name)
         active_pipelines[task_id] = pipeline
-
-        if task_id in active_connections:
-            pipeline.progress_callback = _make_progress_callback(task_id)
+        pipeline.progress_callback = _make_progress_callback(task_id)
 
         asyncio.create_task(_run_pipeline(pipeline, state))
     except asyncio.CancelledError:
@@ -1244,10 +1252,7 @@ async def resume_task(
         video_model=getattr(state, "video_model", None),
     )
     active_pipelines[task_id] = pipeline
-
-    if task_id in active_connections:
-        logger.info(f"[Resume] Binding existing WebSocket for task {task_id}")
-        pipeline.progress_callback = _make_progress_callback(task_id)
+    pipeline.progress_callback = _make_progress_callback(task_id)
 
     asyncio.create_task(_run_pipeline(pipeline, state))
     return {"ok": True, "task_id": task_id, "dir_name": dir_name}
