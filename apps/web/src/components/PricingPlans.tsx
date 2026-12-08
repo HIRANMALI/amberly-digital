@@ -8,11 +8,15 @@ import {
   Lock,
   ShieldCheck,
   Video,
+  X,
 } from 'lucide-react';
 
 interface PricingPlansProps {
   apiUrl?: string;
   localApiUrl?: string;
+  isOverlay?: boolean;
+  onClose?: () => void;
+  closeHref?: string;
 }
 
 const YellowCoinIcon = ({ className = 'w-3.5 h-3.5' }: { className?: string }) => (
@@ -28,7 +32,13 @@ const YellowCoinIcon = ({ className = 'w-3.5 h-3.5' }: { className?: string }) =
   </svg>
 );
 
-export const PricingPlans = ({ apiUrl, localApiUrl }: PricingPlansProps) => {
+export const PricingPlans = ({
+  apiUrl,
+  localApiUrl,
+  isOverlay = false,
+  onClose,
+  closeHref = '/ai-studio',
+}: PricingPlansProps) => {
   const [activeTab, setActiveTab] = useState<'plans' | 'rates'>('plans');
   const [currentPlan, setCurrentPlan] = useState<'free' | 'pro' | null>(null);
   const [checkoutNotice, setCheckoutNotice] = useState<string | null>(null);
@@ -74,11 +84,58 @@ export const PricingPlans = ({ apiUrl, localApiUrl }: PricingPlansProps) => {
       .catch(() => {});
   }, [activeApiUrl]);
 
+  const handleClose = () => {
+    if (onClose) {
+      onClose();
+      return;
+    }
+    if (typeof window === 'undefined') return;
+    try {
+      if (document.referrer) {
+        const refUrl = new URL(document.referrer);
+        if (refUrl.origin === window.location.origin && refUrl.pathname !== window.location.pathname) {
+          if (window.history.length > 1) {
+            window.history.back();
+          } else {
+            window.location.href = document.referrer;
+          }
+          return;
+        }
+      }
+    } catch {
+      // Ignore malformed referrer URL
+    }
+    window.location.href = closeHref;
+  };
+
+  useEffect(() => {
+    if (!isOverlay || typeof window === 'undefined') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOverlay, onClose, closeHref]);
+
   const isFreeCurrent = currentPlan === 'free';
   const isProCurrent = currentPlan === 'pro';
 
   return (
-    <div className="relative overflow-hidden bg-white">
+    <div className={`relative overflow-x-clip bg-white ${isOverlay ? 'min-h-[100dvh]' : ''}`}>
+      {isOverlay && (onClose || closeHref) && (
+        <button
+          type="button"
+          onClick={handleClose}
+          aria-label="Close pricing"
+          title="Close"
+          className="fixed top-4 right-4 sm:top-6 sm:right-7 z-30 w-9 h-9 rounded-full flex items-center justify-center text-slate-500 hover:text-slate-950 hover:bg-slate-100/90 backdrop-blur-xs transition-colors cursor-pointer"
+        >
+          <X className="w-5 h-5" />
+        </button>
+      )}
+
       {/* Subtle Amber Ambient Radial Glow matching AI Studio */}
       <div
         aria-hidden="true"
@@ -89,7 +146,7 @@ export const PricingPlans = ({ apiUrl, localApiUrl }: PricingPlansProps) => {
         }}
       />
 
-      <div className="relative z-10 max-w-4xl mx-auto px-5 sm:px-6 pt-12 sm:pt-16 pb-20">
+      <div className="relative z-10 max-w-4xl mx-auto px-5 sm:px-6 pt-14 sm:pt-16 pb-20">
         {/* Clean Centered Heading + Segmented Pill Toggle */}
         <div className="text-center space-y-5 mb-10 sm:mb-12">
           <h1 className="text-3xl sm:text-4xl font-black font-display tracking-tight text-slate-950">
@@ -142,7 +199,7 @@ export const PricingPlans = ({ apiUrl, localApiUrl }: PricingPlansProps) => {
                 <h2 className="mt-3 text-2xl font-black font-display tracking-tight text-slate-950">
                   Try Amber Studio
                 </h2>
-                <p className="mt-1 text-sm text-slate-500 font-medium">
+                <p className="mt-1 text-sm text-slate-500 font-medium md:min-h-[40px]">
                   Start creating images and videos right away.
                 </p>
 
@@ -151,9 +208,17 @@ export const PricingPlans = ({ apiUrl, localApiUrl }: PricingPlansProps) => {
                     <span className="block w-full py-2.5 px-5 rounded-full border border-slate-200 bg-slate-50 text-slate-500 text-sm font-semibold text-center select-none">
                       Your current plan
                     </span>
+                  ) : onClose ? (
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="block w-full py-2.5 px-5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 text-sm font-semibold text-center transition-colors cursor-pointer"
+                    >
+                      Start free with 30 credits
+                    </button>
                   ) : (
                     <a
-                      href="/ai-studio"
+                      href={closeHref}
                       className="block w-full py-2.5 px-5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 text-sm font-semibold text-center transition-colors"
                     >
                       Start free with 30 credits
@@ -208,7 +273,7 @@ export const PricingPlans = ({ apiUrl, localApiUrl }: PricingPlansProps) => {
                 <h2 className="mt-3 text-2xl font-black font-display tracking-tight text-slate-950">
                   Expanded access
                 </h2>
-                <p className="mt-1 text-sm text-slate-600 font-medium">
+                <p className="mt-1 text-sm text-slate-600 font-medium md:min-h-[40px]">
                   Unlock 2K video, 12s clips, and instant credits.
                 </p>
 
@@ -236,12 +301,22 @@ export const PricingPlans = ({ apiUrl, localApiUrl }: PricingPlansProps) => {
                 {checkoutNotice && (
                   <div className="mt-3 rounded-2xl bg-white/90 border border-amber-300 px-3.5 py-2.5 text-xs font-medium text-slate-700 flex items-center justify-between gap-2">
                     <span>{checkoutNotice}</span>
-                    <a
-                      href="/ai-studio"
-                      className="shrink-0 font-bold text-amber-700 hover:text-amber-900 underline"
-                    >
-                      Open Studio
-                    </a>
+                    {onClose ? (
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        className="shrink-0 font-bold text-amber-700 hover:text-amber-900 underline cursor-pointer"
+                      >
+                        Open Studio
+                      </button>
+                    ) : (
+                      <a
+                        href={closeHref}
+                        className="shrink-0 font-bold text-amber-700 hover:text-amber-900 underline"
+                      >
+                        Open Studio
+                      </a>
+                    )}
                   </div>
                 )}
 

@@ -2,8 +2,6 @@
 export const prerender = true;
 
 import BaseLayout from "@/layouts/BaseLayout.astro";
-import Navbar from "@/components/Navbar.astro";
-import { Footer } from "@/components/Footer";
 import { PricingPlans } from "@/components/PricingPlans";
 
 const publicApiUrl = import.meta.env.PUBLIC_API_URL;
@@ -14,11 +12,13 @@ const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL;
   title="Amber AI Studio Pricing | 30 Free Credits on Sign Up"
   description="Get 30 free AI credits on sign up with all Amber image and video models unlocked, or upgrade to Amber Pro ($15/month) for 1,000 monthly credits."
 >
-  <Navbar />
-
-  <main class="flex-1 bg-white">
-    <PricingPlans client:load apiUrl={publicApiUrl} localApiUrl={localApiUrl} />
+  <main class="flex-1 min-h-[100dvh] bg-white">
+    <PricingPlans
+      client:load
+      apiUrl={publicApiUrl}
+      localApiUrl={localApiUrl}
+      isOverlay={true}
+      closeHref="/ai-studio"
+    />
   </main>
-
-  <Footer client:visible />
 </BaseLayout>

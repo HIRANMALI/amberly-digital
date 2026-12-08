@@ -32,6 +32,7 @@ import {
   Wind,
   Clapperboard
 } from 'lucide-react';
+import { PricingPlans } from './PricingPlans';
 
 interface QuotaStatus {
   plan: 'free' | 'pro' | string;
@@ -364,6 +365,13 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     }
     return 'studio';
   });
+  const [showPricingOverlay, setShowPricingOverlay] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('view') === 'pricing';
+    }
+    return false;
+  });
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -555,13 +563,28 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     const viewParam = params.get('view');
     if (viewParam === 'history') {
       setView('history');
+      setShowPricingOverlay(false);
+    } else if (viewParam === 'pricing') {
+      setView('studio');
+      setShowPricingOverlay(true);
     } else {
       setView('studio');
+      setShowPricingOverlay(false);
     }
 
     const handlePopState = () => {
       const p = new URLSearchParams(window.location.search);
-      setView(p.get('view') === 'history' ? 'history' : 'studio');
+      const nextView = p.get('view');
+      if (nextView === 'history') {
+        setView('history');
+        setShowPricingOverlay(false);
+      } else if (nextView === 'pricing') {
+        setView('studio');
+        setShowPricingOverlay(true);
+      } else {
+        setView('studio');
+        setShowPricingOverlay(false);
+      }
     };
     window.addEventListener('popstate', handlePopState);
 
@@ -906,6 +929,21 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       window.history.pushState({}, '', url.toString());
     }
   };
+
+  const handleOpenPricing = useCallback(() => {
+    setShowPricingOverlay(true);
+  }, []);
+
+  const handleClosePricing = useCallback(() => {
+    setShowPricingOverlay(false);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('view') === 'pricing') {
+        url.searchParams.delete('view');
+        window.history.replaceState({}, '', url.toString());
+      }
+    }
+  }, []);
 
   const hasRunningHistoryTask = useMemo(
     () =>
@@ -1787,11 +1825,15 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
             )}
           </button>
 
-          <a
-            href="/pricing"
+          <button
+            type="button"
+            onClick={() => {
+              setMobileSidebarOpen(false);
+              handleOpenPricing();
+            }}
             title="Plans & Credits"
             aria-label="Plans & Credits"
-            className={`rounded-xl text-xs font-bold text-slate-600 hover:text-slate-950 hover:bg-slate-50 flex items-center transition-all ${
+            className={`rounded-xl text-xs font-bold text-slate-600 hover:text-slate-950 hover:bg-slate-50 flex items-center transition-all cursor-pointer ${
               isCollapsed
                 ? 'w-11 h-11 justify-center p-0'
                 : 'w-full px-3 py-2.5 justify-between gap-2'
@@ -1802,7 +1844,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
               {!isCollapsed && <span className="truncate">Plans &amp; Credits</span>}
             </span>
             {!isCollapsed && <Crown className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
-          </a>
+          </button>
         </div>
 
         {/* Sidebar Bottom Account Footer */}
@@ -1954,15 +1996,21 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
 
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {user ? (
-              <div
-                className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-full bg-slate-50 border border-slate-200 text-slate-950 shadow-2xs"
-                title="Available credits"
+              <button
+                type="button"
+                onClick={handleOpenPricing}
+                className="group inline-flex items-center gap-1.5 sm:gap-2 pl-2.5 sm:pl-3.5 pr-1 sm:pr-1.5 py-1 rounded-full bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-950 shadow-2xs transition-colors cursor-pointer"
+                title="Available credits — click + to add credits"
+                aria-label={`${totalCredits} credits — Add credits`}
               >
                 <span className="text-sm sm:text-lg font-black tracking-tight tabular-nums leading-none">
                   {totalCredits}
                 </span>
                 <CreditIcon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-              </div>
+                <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-slate-950 group-hover:bg-amber-500 text-white group-hover:text-slate-950 flex items-center justify-center transition-colors shrink-0">
+                  <Plus className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[2.75]" />
+                </span>
+              </button>
             ) : (
               <a
                 href={googleAuthUrl}
@@ -1972,13 +2020,14 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                 <span>Sign In</span>
               </a>
             )}
-            <a
-              href="/pricing"
-              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-slate-950 hover:bg-slate-800 text-white text-[11px] sm:text-xs font-black uppercase tracking-wider transition-colors shadow-xs"
+            <button
+              type="button"
+              onClick={handleOpenPricing}
+              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-slate-950 hover:bg-slate-800 text-white text-[11px] sm:text-xs font-black uppercase tracking-wider transition-colors shadow-xs cursor-pointer"
             >
               <Crown className="w-3.5 h-3.5 shrink-0" />
               <span>{quota?.plan === 'pro' ? 'Pro Plan' : 'Upgrade'}</span>
-            </a>
+            </button>
           </div>
         </div>
 
@@ -2730,10 +2779,14 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                       )}
                     </button>
                   ) : isLimitHit ? (
-                    <div className="h-8 sm:h-9 px-2.5 sm:px-3 bg-red-50 border border-red-200 rounded-full flex items-center justify-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleOpenPricing}
+                      className="h-8 sm:h-9 px-2.5 sm:px-3 bg-red-50 hover:bg-red-100 border border-red-200 rounded-full flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
                       <AlertCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />
                       <span className="text-[10px] font-black text-red-600 uppercase tracking-wider whitespace-nowrap">Low credits</span>
-                    </div>
+                    </button>
                   ) : (
                     <button
                       type="submit"
@@ -3278,12 +3331,16 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
             </div>
 
             <div className="flex items-center gap-3">
-              <a
-                href="/pricing"
-                className="flex-1 py-3 px-4 bg-slate-950 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider rounded-xl text-center transition-colors shadow-sm"
+              <button
+                type="button"
+                onClick={() => {
+                  setShowUpgradeModal(false);
+                  handleOpenPricing();
+                }}
+                className="flex-1 py-3 px-4 bg-slate-950 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider rounded-xl text-center transition-colors shadow-sm cursor-pointer"
               >
                 View Pro Plan ($15)
-              </a>
+              </button>
               <button
                 type="button"
                 onClick={() => setShowUpgradeModal(false)}
@@ -3295,6 +3352,29 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
           </div>
         </div>
       )}
+
+      {/* Pricing Plans Full-Screen Overlay */}
+      <AnimatePresence>
+        {showPricingOverlay && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 z-50 bg-white overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Upgrade your plan"
+          >
+            <PricingPlans
+              apiUrl={activeApiUrl}
+              localApiUrl={localApiUrl}
+              isOverlay={true}
+              onClose={handleClosePricing}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
     </div>
   );
