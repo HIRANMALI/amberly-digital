@@ -5,7 +5,17 @@ import BaseLayout from "@/layouts/BaseLayout.astro";
 import Navbar from "@/components/Navbar.astro";
 import { Footer } from "@/components/Footer";
 import { generateFAQSchema } from "@/lib/seo-data";
-import { Video, Sparkles, UserPlus, Play, Film, CheckCircle2, ArrowRight } from "lucide-react";
+import {
+  UserPlus,
+  Play,
+  Film,
+  CheckCircle2,
+  ArrowRight,
+  Wand2,
+  ShieldCheck,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 
 const title = "Free AI Video Generator (No Watermark, 720p–2K) | Amberly Digital";
 const description =
@@ -71,22 +81,73 @@ const softwareSchema = {
 
 const samplePrompts = [
   {
-    mode: "Text-to-Video · Landscape",
+    mode: "Text-to-Video · 16:9 Landscape",
+    badgeBg: "bg-[#87E6F9]",
+    href: "/ai-studio?mode=t2v",
     title: "Cinematic Product Orbit",
-    prompt: "Slow cinematic camera orbit around the subject with warm golden light rays, shallow depth of field, 4k studio lighting.",
+    prompt:
+      "Slow cinematic camera orbit around the subject with warm golden light rays, shallow depth of field, 4k studio lighting.",
     bestFor: "Product hero sections & YouTube promos",
   },
   {
-    mode: "Image-to-Video · Portrait",
+    mode: "Image-to-Video · 9:16 Portrait",
+    badgeBg: "bg-[#F9A8D4]",
+    href: "/ai-studio?mode=i2v",
     title: "Natural Motion & Atmosphere",
-    prompt: "Subtle natural motion, gentle breeze and shimmering amber reflections with steady handheld realism.",
+    prompt:
+      "Subtle natural motion, gentle breeze and shimmering amber reflections with steady handheld realism.",
     bestFor: "Instagram Reels, TikTok & YouTube Shorts",
   },
   {
-    mode: "Text-to-Video · Square",
+    mode: "Text-to-Video · 1:1 Square",
+    badgeBg: "bg-[#FCD34D]",
+    href: "/ai-studio?mode=t2v",
     title: "Smooth Studio Dolly Reveal",
-    prompt: "Smooth dolly-in reveal with dramatic studio lighting, crisp highlights, and clean dark background contrast.",
+    prompt:
+      "Smooth dolly-in reveal with dramatic studio lighting, crisp highlights, and clean dark background contrast.",
     bestFor: "Paid social ads & e-commerce feeds",
+  },
+];
+
+const qualityTiers = [
+  {
+    name: "720p HD",
+    subtitle: "Fast social & web previews",
+    badge: "Free Tier Ready",
+    badgeClass: "bg-[#A3E635] text-slate-950 border-slate-950",
+    dark: false,
+    rates: [
+      { duration: "5s Clip", credits: "20 Credits", note: "Free" },
+      { duration: "8s Clip", credits: "30 Credits", note: "Free" },
+      { duration: "12s Clip", credits: "45 Credits", note: "Pro" },
+    ],
+    footer: "Zero Watermarks · Clean MP4",
+  },
+  {
+    name: "1080p / 1K",
+    subtitle: "Crisp Full HD commercial clips",
+    badge: "Free Tier Ready",
+    badgeClass: "bg-[#87E6F9] text-slate-950 border-slate-950",
+    dark: false,
+    rates: [
+      { duration: "5s Clip", credits: "30 Credits", note: "Free" },
+      { duration: "8s Clip", credits: "50 Credits", note: "Pro" },
+      { duration: "12s Clip", credits: "75 Credits", note: "Pro" },
+    ],
+    footer: "Zero Watermarks · Full HD MP4",
+  },
+  {
+    name: "2K Ultra HD",
+    subtitle: "Maximum detail hero masters",
+    badge: "Pro Plan",
+    badgeClass: "bg-[#FCD34D] text-slate-950 border-slate-950",
+    dark: true,
+    rates: [
+      { duration: "5s Clip", credits: "40 Credits", note: "Pro" },
+      { duration: "8s Clip", credits: "65 Credits", note: "Pro" },
+      { duration: "12s Clip", credits: "100 Credits", note: "Pro" },
+    ],
+    footer: "Zero Watermarks · 2K Master MP4",
   },
 ];
 ---
@@ -98,176 +159,338 @@ const samplePrompts = [
   <Navbar />
 
   <main class="flex-col bg-[#FAF9F5] min-h-screen">
-    {/* HERO SECTION */}
-    <section class="py-20 border-b-2 border-slate-950 bg-slate-900 text-white relative overflow-hidden">
-      <div class="absolute top-0 right-0 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none"></div>
-      <div class="max-w-4xl mx-auto px-6 text-center space-y-6 relative">
-        <div class="inline-flex items-center gap-2 bg-amber-500/10 border border-amber-500/30 p-2 text-amber-400 font-mono font-black text-[10px] uppercase tracking-wider">
-          <Sparkles className="w-4 h-4 text-amber-500 animate-pulse" />
-          <span>Amber 2.5 Video Studio</span>
-        </div>
+    {/* FULL-BLEED BACKGROUND VIDEO HERO (DESKTOP 16:9 + MOBILE 9:16) */}
+    <header
+      class="border-b-2 border-slate-950 bg-slate-950 relative overflow-hidden min-h-[500px] sm:min-h-[540px] lg:min-h-[580px] flex items-center"
+    >
+      {/* Background Videos */}
+      <video
+        id="showcase-video-desktop"
+        class="hidden md:block absolute inset-0 w-full h-full object-cover z-0"
+        src="/videos/video-gen-desktop-video.mp4"
+        autoplay
+        loop
+        muted
+        playsinline
+        preload="metadata"
+        aria-hidden="true"
+      ></video>
+      <video
+        id="showcase-video-mobile"
+        class="md:hidden absolute inset-0 w-full h-full object-cover z-0"
+        src="/videos/video-gen-mobile-video.mp4"
+        autoplay
+        loop
+        muted
+        playsinline
+        preload="metadata"
+        aria-hidden="true"
+      ></video>
 
-        <h1 class="text-4xl sm:text-6xl font-black font-display uppercase tracking-tight leading-none">
-          Free AI <span class="text-amber-500">Video Generator</span>
+      {/* Contrast Scrim Over Video */}
+      <div
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-b from-slate-950/65 via-slate-950/45 to-slate-950/80"
+      ></div>
+      <div
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-0 z-[1]"
+        style="background: radial-gradient(ellipse at center, rgba(2, 6, 23, 0.55) 0%, rgba(2, 6, 23, 0.15) 65%, rgba(2, 6, 23, 0.45) 100%);"
+      ></div>
+
+      {/* Foreground Copy & CTAs */}
+      <div class="max-w-4xl mx-auto px-6 lg:px-12 py-12 sm:py-16 relative z-10 w-full text-center space-y-4 sm:space-y-5">
+        <h1
+          class="text-4xl sm:text-6xl lg:text-7xl font-black font-display uppercase tracking-tight leading-[0.98] text-white drop-shadow-[0_2px_18px_rgba(2,6,23,0.8)]"
+        >
+          Free AI <br />
+          <span class="text-amber-400">Video Generator.</span>
         </h1>
 
-        <p class="text-slate-300 text-sm sm:text-base leading-relaxed max-w-2xl mx-auto font-medium">
-          Generate watermark-free cinematic B-roll, commercial promos, and animated social clips from text prompts or reference images—in 720p, 1080p, or 2K MP4.
+        <p
+          class="text-slate-100 text-xs sm:text-sm lg:text-base leading-relaxed max-w-xl mx-auto font-medium drop-shadow-[0_1px_12px_rgba(2,6,23,0.9)]"
+        >
+          Watermark-free 720p, 1080p, or 2K MP4 videos from text prompts or keyframe images.
         </p>
 
-        <div class="flex flex-wrap items-center justify-center gap-2.5 text-[11px] font-mono font-bold uppercase tracking-wider text-slate-200">
-          <span class="px-3 py-1 bg-slate-800/90 border border-slate-700">No Watermarks</span>
-          <span class="px-3 py-1 bg-slate-800/90 border border-slate-700">Text &amp; Image to Video</span>
-          <span class="px-3 py-1 bg-slate-800/90 border border-slate-700">720p · 1080p · 2K</span>
-          <span class="px-3 py-1 bg-amber-500/15 border border-amber-500/40 text-amber-300">30 Free Credits</span>
+        {/* Primary & Secondary CTAs */}
+        <div
+          class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5 pt-1 max-w-lg mx-auto"
+        >
+          <a
+            href="/ai-studio?mode=t2v"
+            class="bg-amber-500 hover:bg-[#f7ab1a] text-slate-950 font-black py-4 px-7 rounded-none text-xs tracking-widest uppercase transition-all shadow-[4px_4px_0px_0px_rgba(255,255,255,1)] hover:translate-x-[1px] hover:translate-y-[1px] flex items-center justify-center gap-2 border-2 border-slate-950 whitespace-nowrap"
+          >
+            <UserPlus className="w-4 h-4 shrink-0" />
+            <span>Start Free (30 Credits)</span>
+          </a>
+          <a
+            href="/ai-studio?mode=i2v"
+            class="bg-slate-950/80 hover:bg-slate-950 text-white font-black py-4 px-6 rounded-none text-xs tracking-widest uppercase transition-all shadow-[4px_4px_0px_0px_rgba(245,158,11,1)] hover:translate-x-[1px] hover:translate-y-[1px] flex items-center justify-center gap-2 border-2 border-white/80 backdrop-blur-xs whitespace-nowrap"
+          >
+            <Play className="w-4 h-4 shrink-0" />
+            <span>Animate Image</span>
+          </a>
         </div>
 
-        {/* Call to Action with Sign up condition */}
-        <div class="pt-4 max-w-md mx-auto space-y-3">
-          <a
-            href="/ai-studio"
-            class="w-full bg-amber-500 hover:bg-[#f7ab1a] text-slate-950 font-black py-4 px-8 rounded-none text-xs tracking-widest uppercase transition-all shadow-[4px_4px_0px_0px_rgba(255,255,255,1)] hover:translate-x-[2px] hover:translate-y-[2px] flex items-center justify-center gap-2 cursor-pointer border-2 border-slate-950"
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>Start Generating Free Videos</span>
-          </a>
-          <span class="text-[10px] font-mono text-slate-400 block font-bold uppercase tracking-wider">
-            Free Google Sign-In · 30 Credits Included · No Card Required
+        {/* Compact Spec Chips */}
+        <div
+          class="flex flex-wrap items-center justify-center gap-2.5 pt-2 text-[11px] font-bold uppercase tracking-wider"
+        >
+          <span class="px-2.5 py-1 rounded-md bg-[#FCD34D] border border-slate-950 text-slate-950 font-black">
+            30 Free Credits
+          </span>
+          <span class="px-2.5 py-1 rounded-md bg-slate-950/75 border border-white/25 text-white backdrop-blur-xs">
+            Zero Watermarks
+          </span>
+          <span class="px-2.5 py-1 rounded-md bg-slate-950/75 border border-white/25 text-white backdrop-blur-xs">
+            720p · 1080p · 2K
           </span>
         </div>
       </div>
+
+      {/* Bottom-Left Sound Toggle (clear of bottom-right Ringg widget) */}
+      <button
+        type="button"
+        id="hero-video-sound-toggle"
+        aria-label="Toggle background video sound"
+        class="absolute bottom-4 left-4 sm:bottom-6 sm:left-6 z-20 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-950/80 hover:bg-slate-950 text-white border border-white/25 text-[11px] font-bold backdrop-blur-xs transition-colors cursor-pointer"
+      >
+        <span data-sound-icon="muted" class="inline-flex items-center gap-1.5">
+          <VolumeX className="w-3.5 h-3.5 text-amber-400" />
+          <span>Sound Off</span>
+        </span>
+        <span data-sound-icon="unmuted" class="hidden items-center gap-1.5">
+          <Volume2 className="w-3.5 h-3.5 text-[#87E6F9]" />
+          <span>Sound On</span>
+        </span>
+      </button>
+    </header>
+
+    {/* STUDIO ADVANTAGES (MATCHING HOMEPAGE CARD CRAFT WITH VIDEO PALETTE) */}
+    <section class="py-16 lg:py-20 bg-white border-b-2 border-slate-950">
+      <div class="max-w-7xl mx-auto px-6 lg:px-12">
+        <div class="max-w-3xl mb-12">
+          <span class="text-xs font-bold text-amber-600 uppercase tracking-widest block mb-2">
+            ⚡ Studio Advantages
+          </span>
+          <h2 class="text-3xl sm:text-4xl lg:text-5xl font-black font-display uppercase tracking-tight text-slate-950 leading-tight">
+            Built for Clean <span class="text-amber-500">AI Video Production</span>
+          </h2>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
+          {/* Card 1 */}
+          <div
+            class="flex flex-col justify-between p-7 sm:p-8 rounded-3xl border-2 border-slate-950 bg-gradient-to-b from-[#FFFDF5] to-white hover:shadow-[6px_6px_0px_0px_rgba(252,211,77,1)] hover:-translate-y-1 transition-all duration-300 group"
+          >
+            <div>
+              <div class="flex items-center justify-between mb-6">
+                <div
+                  class="w-12 h-12 rounded-2xl bg-[#FCD34D] border-2 border-slate-950 flex items-center justify-center text-slate-950 shadow-[3px_3px_0px_0px_rgba(2,6,23,1)] group-hover:scale-105 transition-transform"
+                >
+                  <Film className="w-6 h-6" />
+                </div>
+                <span class="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-[10px] font-black uppercase tracking-wider text-amber-800">
+                  No Card Needed
+                </span>
+              </div>
+
+              <div
+                class="my-4 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-between gap-1.5 text-[11px] font-bold select-none"
+              >
+                <span class="px-2 py-1 rounded-md bg-white border border-slate-950 text-slate-950">
+                  Sign In
+                </span>
+                <span class="text-amber-700">→</span>
+                <span class="px-2 py-1 rounded-md bg-[#FCD34D] border border-slate-950 text-slate-950">
+                  30 Credits
+                </span>
+                <span class="text-amber-700">→</span>
+                <span class="px-2 py-1 rounded-md bg-slate-950 text-white">
+                  Refund Safe
+                </span>
+              </div>
+
+              <h3 class="text-xl font-bold font-display uppercase tracking-tight text-slate-950 mb-2.5">
+                30 Free Credits Instantly
+              </h3>
+              <p class="text-slate-600 text-sm leading-relaxed font-medium">
+                Start generating right after Google Sign-In—enough for a 720p or 1080p clip, with automatic credit refunds if any run fails.
+              </p>
+            </div>
+          </div>
+
+          {/* Card 2 */}
+          <div
+            class="flex flex-col justify-between p-7 sm:p-8 rounded-3xl border-2 border-slate-950 bg-gradient-to-b from-[#F0FDFD] to-white hover:shadow-[6px_6px_0px_0px_rgba(135,230,249,1)] hover:-translate-y-1 transition-all duration-300 group"
+          >
+            <div>
+              <div class="flex items-center justify-between mb-6">
+                <div
+                  class="w-12 h-12 rounded-2xl bg-[#87E6F9] border-2 border-slate-950 flex items-center justify-center text-slate-950 shadow-[3px_3px_0px_0px_rgba(2,6,23,1)] group-hover:scale-105 transition-transform"
+                >
+                  <Wand2 className="w-6 h-6" />
+                </div>
+                <span class="px-2.5 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-[10px] font-black uppercase tracking-wider text-cyan-900">
+                  Dual Mode
+                </span>
+              </div>
+
+              <div
+                class="my-4 p-3 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-between text-xs font-bold select-none"
+              >
+                <span class="text-slate-900">Text &amp; Keyframes</span>
+                <span class="px-2 py-0.5 rounded-md bg-[#87E6F9] border border-slate-950 text-[10px] font-black uppercase text-slate-950">
+                  Amber 2.5
+                </span>
+              </div>
+
+              <h3 class="text-xl font-bold font-display uppercase tracking-tight text-slate-950 mb-2.5">
+                Text &amp; Image to Video
+              </h3>
+              <p class="text-slate-600 text-sm leading-relaxed font-medium">
+                Bring product shots and illustrations to life with start/end keyframes, or synthesize brand-new cinematic scenes from text.
+              </p>
+            </div>
+          </div>
+
+          {/* Card 3 */}
+          <div
+            class="flex flex-col justify-between p-7 sm:p-8 rounded-3xl border-2 border-slate-950 bg-gradient-to-b from-[#F0FDF9] to-white hover:shadow-[6px_6px_0px_0px_rgba(164,232,215,1)] hover:-translate-y-1 transition-all duration-300 group"
+          >
+            <div>
+              <div class="flex items-center justify-between mb-6">
+                <div
+                  class="w-12 h-12 rounded-2xl bg-[#A4E8D7] border-2 border-slate-950 flex items-center justify-center text-slate-950 shadow-[3px_3px_0px_0px_rgba(2,6,23,1)] group-hover:scale-105 transition-transform"
+                >
+                  <ShieldCheck className="w-6 h-6" />
+                </div>
+                <span class="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-black uppercase tracking-wider text-emerald-900">
+                  Commercial Ready
+                </span>
+              </div>
+
+              <div
+                class="my-4 p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between gap-1.5 text-[11px] font-bold select-none"
+              >
+                <div class="flex items-center gap-1">
+                  <span class="px-2 py-0.5 rounded-md bg-white border border-slate-950 text-slate-950">16:9</span>
+                  <span class="px-2 py-0.5 rounded-md bg-white border border-slate-950 text-slate-950">9:16</span>
+                  <span class="px-2 py-0.5 rounded-md bg-white border border-slate-950 text-slate-950">1:1</span>
+                </div>
+                <span class="px-2 py-0.5 rounded-md bg-[#A4E8D7] border border-slate-950 text-[10px] font-black uppercase text-slate-950">
+                  Clean MP4
+                </span>
+              </div>
+
+              <h3 class="text-xl font-bold font-display uppercase tracking-tight text-slate-950 mb-2.5">
+                Zero-Watermark Exports
+              </h3>
+              <p class="text-slate-600 text-sm leading-relaxed font-medium">
+                Download crisp MP4s with zero logos or overlays across landscape, vertical, and square aspect ratios—ready for ads and client edits.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
 
-    {/* VALUE PROPOSITIONS SECTION */}
-    <section class="py-16 max-w-6xl mx-auto px-6 grid grid-cols-1 md:grid-cols-3 gap-8">
-      <div class="bg-white border-2 border-slate-950 p-6 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] flex flex-col justify-between">
-        <div class="space-y-4">
-          <div class="w-12 h-12 bg-amber-500/10 border border-slate-950/20 flex items-center justify-center text-amber-600">
-            <Film className="w-6 h-6" />
-          </div>
-          <h2 class="text-lg font-black font-display uppercase text-slate-950">30 Free Credits on Sign Up</h2>
-          <p class="text-slate-600 text-xs leading-relaxed font-semibold">
-            Every registered account gets 30 free credits immediately—enough for a 720p or 1080p video with Amber 2.5 and automatic credit refunds on failed runs.
-          </p>
-        </div>
-      </div>
-
-      <div class="bg-white border-2 border-slate-950 p-6 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] flex flex-col justify-between">
-        <div class="space-y-4">
-          <div class="w-12 h-12 bg-amber-500/10 border border-slate-950/20 flex items-center justify-center text-amber-600">
-            <Play className="w-6 h-6" />
-          </div>
-          <h2 class="text-lg font-black font-display uppercase text-slate-950">Text &amp; Image to Video</h2>
-          <p class="text-slate-600 text-xs leading-relaxed font-semibold">
-            Animate a static product photo or illustration into a smooth moving clip, or generate a brand-new scene directly from a descriptive prompt.
-          </p>
-        </div>
-      </div>
-
-      <div class="bg-white border-2 border-slate-950 p-6 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] flex flex-col justify-between">
-        <div class="space-y-4">
-          <div class="w-12 h-12 bg-amber-500/10 border border-slate-950/20 flex items-center justify-center text-amber-600">
-            <Video className="w-6 h-6" />
-          </div>
-          <h2 class="text-lg font-black font-display uppercase text-slate-950">Clean, No-Watermark MP4s</h2>
-          <p class="text-slate-600 text-xs leading-relaxed font-semibold">
-            Download crisp MP4 files with zero watermarks in Landscape, Portrait, or Square aspect ratios—ready for ads, reels, and client edits.
-          </p>
-        </div>
-      </div>
-    </section>
-
-    {/* RESOLUTION & CREDIT SPECS */}
-    <section class="py-14 border-t-2 border-slate-950 bg-white">
-      <div class="max-w-5xl mx-auto px-6 space-y-6">
+    {/* RESOLUTION & CREDIT SPECS (HIGH-CONTRAST 3-TIER CARDS) */}
+    <section class="py-16 lg:py-20 bg-[#FAF9F5] border-b-2 border-slate-950">
+      <div class="max-w-7xl mx-auto px-6 lg:px-12 space-y-10">
         <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div class="space-y-2">
-            <span class="text-[10px] font-mono font-black uppercase tracking-widest text-amber-600">
-              Transparent Specs &amp; Credits
+            <span class="text-xs font-bold uppercase tracking-widest text-amber-600 block">
+              ⚡ Transparent Specs &amp; Credits
             </span>
-            <h2 class="text-2xl sm:text-3xl font-black font-display uppercase text-slate-950">
+            <h2 class="text-3xl sm:text-4xl font-black font-display uppercase tracking-tight text-slate-950">
               Amber 2.5 Video Resolutions &amp; Durations
             </h2>
           </div>
           <a
             href="/pricing"
-            class="text-xs font-mono font-black uppercase tracking-wider text-slate-950 underline underline-offset-4 hover:text-amber-600"
+            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-amber-50 border-2 border-slate-950 shadow-[3px_3px_0px_0px_rgba(2,6,23,1)] text-xs font-black uppercase tracking-wider text-slate-950 w-fit transition-all"
           >
-            View Full Pricing →
+            <span>View Full Pricing</span>
+            <ArrowRight className="w-3.5 h-3.5" />
           </a>
         </div>
 
-        <div class="overflow-x-auto border-2 border-slate-950 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-          <table class="w-full text-left text-xs font-mono">
-            <thead class="bg-slate-950 text-white uppercase text-[11px]">
-              <tr>
-                <th class="p-3.5 border-r border-slate-800">Quality Tier</th>
-                <th class="p-3.5 border-r border-slate-800">5s Clip</th>
-                <th class="p-3.5 border-r border-slate-800">8s Clip</th>
-                <th class="p-3.5 border-r border-slate-800">12s Clip</th>
-                <th class="p-3.5">Watermark</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y-2 divide-slate-950 font-bold text-slate-900 bg-[#FAF9F5]">
-              <tr>
-                <td class="p-3.5 border-r border-slate-200">Amber 2.5 · 720p HD</td>
-                <td class="p-3.5 border-r border-slate-200 text-amber-700">20 Credits (Free tier)</td>
-                <td class="p-3.5 border-r border-slate-200 text-amber-700">30 Credits (Free tier)</td>
-                <td class="p-3.5 border-r border-slate-200 text-amber-700">45 Credits</td>
-                <td class="p-3.5 text-emerald-700">None</td>
-              </tr>
-              <tr>
-                <td class="p-3.5 border-r border-slate-200">Amber 2.5 · 1080p / 1K</td>
-                <td class="p-3.5 border-r border-slate-200 text-amber-700">30 Credits (Free tier)</td>
-                <td class="p-3.5 border-r border-slate-200 text-amber-700">50 Credits</td>
-                <td class="p-3.5 border-r border-slate-200 text-amber-700">75 Credits</td>
-                <td class="p-3.5 text-emerald-700">None</td>
-              </tr>
-              <tr>
-                <td class="p-3.5 border-r border-slate-200">Amber 2.5 · 2K Ultra HD</td>
-                <td class="p-3.5 border-r border-slate-200 text-amber-700">40 Credits</td>
-                <td class="p-3.5 border-r border-slate-200 text-amber-700">65 Credits</td>
-                <td class="p-3.5 border-r border-slate-200 text-amber-700">100 Credits</td>
-                <td class="p-3.5 text-emerald-700">None</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    {/* PROMPT EXAMPLES & USE CASES */}
-    <section class="py-14 border-t-2 border-slate-950 bg-[#FAF9F5]">
-      <div class="max-w-5xl mx-auto px-6 space-y-8">
-        <div class="space-y-2">
-          <span class="text-[10px] font-mono font-black uppercase tracking-widest text-amber-600">
-            Ready-to-Use Templates
-          </span>
-          <h2 class="text-2xl sm:text-3xl font-black font-display uppercase text-slate-950">
-            Example AI Video Prompts You Can Try Free
-          </h2>
-          <p class="text-slate-600 text-sm font-medium max-w-2xl">
-            Paste one of these prompts into Amber AI Studio—or upload a reference product image—to generate your first clip in seconds.
-          </p>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {samplePrompts.map((item) => (
-            <div class="bg-white border-2 border-slate-950 p-5 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] flex flex-col justify-between space-y-4">
-              <div class="space-y-2.5">
-                <span class="inline-block px-2 py-0.5 bg-amber-500/15 border border-amber-500/30 text-amber-700 font-mono font-bold text-[10px] uppercase">
-                  {item.mode}
-                </span>
-                <h3 class="text-base font-black font-display uppercase text-slate-950">
-                  {item.title}
-                </h3>
-                <p class="text-xs font-mono text-slate-700 bg-slate-50 border border-slate-200 p-3 leading-relaxed">
-                  "{item.prompt}"
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">
+          {qualityTiers.map((tier) => (
+            <div
+              class={`rounded-3xl border-2 border-slate-950 p-7 flex flex-col justify-between transition-all ${
+                tier.dark
+                  ? "bg-slate-950 text-white shadow-[6px_6px_0px_0px_rgba(245,158,11,1)]"
+                  : "bg-white text-slate-950 shadow-[4px_4px_0px_0px_rgba(2,6,23,1)]"
+              }`}
+            >
+              <div>
+                <div class="flex items-center justify-between gap-3 mb-4">
+                  <h3 class="text-2xl font-black font-display uppercase tracking-tight">
+                    {tier.name}
+                  </h3>
+                  <span
+                    class={`px-2.5 py-1 rounded-full border text-[10px] font-black uppercase tracking-wider shrink-0 ${tier.badgeClass}`}
+                  >
+                    {tier.badge}
+                  </span>
+                </div>
+                <p
+                  class={`text-xs font-semibold mb-6 ${
+                    tier.dark ? "text-slate-300" : "text-slate-600"
+                  }`}
+                >
+                  {tier.subtitle}
                 </p>
+
+                <div
+                  class={`divide-y ${
+                    tier.dark ? "divide-slate-800" : "divide-slate-200"
+                  }`}
+                >
+                  {tier.rates.map((rate) => (
+                    <div class="py-3 flex items-center justify-between gap-3 text-sm">
+                      <span
+                        class={`font-bold ${
+                          tier.dark ? "text-slate-200" : "text-slate-800"
+                        }`}
+                      >
+                        {rate.duration}
+                      </span>
+                      <div class="flex items-center gap-2">
+                        <span
+                          class={`font-mono font-black text-xs px-2.5 py-1 rounded-lg ${
+                            tier.dark
+                              ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                              : "bg-amber-500/15 text-amber-800 border border-amber-500/30"
+                          }`}
+                        >
+                          {rate.credits}
+                        </span>
+                        <span
+                          class={`text-[10px] font-black uppercase tracking-wider ${
+                            tier.dark ? "text-slate-400" : "text-slate-500"
+                          }`}
+                        >
+                          {rate.note}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
-              <div class="text-[11px] font-semibold text-slate-600 flex items-center gap-1.5 pt-2 border-t border-slate-200">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span>{item.bestFor}</span>
+
+              <div
+                class={`mt-6 pt-4 border-t flex items-center gap-2 text-xs font-bold ${
+                  tier.dark
+                    ? "border-slate-800 text-emerald-400"
+                    : "border-slate-200 text-emerald-700"
+                }`}
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{tier.footer}</span>
               </div>
             </div>
           ))}
@@ -275,42 +498,123 @@ const samplePrompts = [
       </div>
     </section>
 
-    {/* HOW IT WORKS + FAQ + CTA */}
-    <section class="py-14 border-t-2 border-slate-950 bg-white">
-      <div class="max-w-4xl mx-auto px-6 space-y-12">
-        <div class="space-y-4">
-          <h2 class="text-2xl sm:text-3xl font-black font-display uppercase text-slate-950">
-            How to Generate AI Videos in 3 Steps
+    {/* PROMPT EXAMPLES & USE CASES */}
+    <section class="py-16 lg:py-20 bg-white border-b-2 border-slate-950">
+      <div class="max-w-7xl mx-auto px-6 lg:px-12 space-y-10">
+        <div class="space-y-2 max-w-2xl">
+          <span class="text-xs font-bold uppercase tracking-widest text-amber-600 block">
+            ⚡ Ready-to-Use Templates
+          </span>
+          <h2 class="text-3xl sm:text-4xl font-black font-display uppercase tracking-tight text-slate-950">
+            Example AI Video Prompts You Can Try Free
           </h2>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 font-mono text-xs text-slate-800">
-            <div class="p-4 border-2 border-slate-950 bg-[#FAF9F5]">
-              <span class="text-amber-600 font-bold block mb-1">01 / Sign Up Free</span>
-              Sign in with Google to receive 30 free AI Studio credits instantly.
+          <p class="text-slate-600 text-sm sm:text-base font-medium">
+            Paste one of these prompts into Amber AI Studio—or upload a reference product image—to generate your first clip in seconds.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
+          {samplePrompts.map((item) => (
+            <div class="rounded-3xl bg-[#FAF9F5] border-2 border-slate-950 p-6 shadow-[4px_4px_0px_0px_rgba(2,6,23,1)] flex flex-col justify-between space-y-5">
+              <div class="space-y-3">
+                <span
+                  class={`inline-block px-2.5 py-1 rounded-full border border-slate-950 ${item.badgeBg} text-slate-950 font-black text-[10px] uppercase tracking-wider`}
+                >
+                  {item.mode}
+                </span>
+                <h3 class="text-lg font-black font-display uppercase text-slate-950 tracking-tight">
+                  {item.title}
+                </h3>
+                <p class="text-xs font-mono text-slate-700 bg-white border-2 border-slate-200 rounded-2xl p-3.5 leading-relaxed">
+                  "{item.prompt}"
+                </p>
+              </div>
+
+              <div class="pt-3 border-t border-slate-200 flex items-center justify-between gap-2">
+                <span class="text-[11px] font-semibold text-slate-600 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>{item.bestFor}</span>
+                </span>
+                <a
+                  href={item.href}
+                  class="text-[11px] font-black uppercase tracking-wider text-slate-950 hover:text-amber-600 shrink-0"
+                >
+                  Try →
+                </a>
+              </div>
             </div>
-            <div class="p-4 border-2 border-slate-950 bg-[#FAF9F5]">
-              <span class="text-amber-600 font-bold block mb-1">02 / Prompt &amp; Format</span>
-              Enter a prompt or upload an image, then pick 720p/1080p/2K, duration, and aspect ratio.
+          ))}
+        </div>
+      </div>
+    </section>
+
+    {/* WORKFLOW + FAQ + CROSS-LINK + CLOSING CTA */}
+    <section class="py-16 lg:py-20 bg-[#FAF9F5]">
+      <div class="max-w-5xl mx-auto px-6 space-y-14">
+        <div class="space-y-6">
+          <div class="space-y-2">
+            <span class="text-xs font-bold uppercase tracking-widest text-amber-600 block">
+              ⚡ Quick Workflow
+            </span>
+            <h2 class="text-3xl sm:text-4xl font-black font-display uppercase tracking-tight text-slate-950">
+              How to Generate AI Videos in 3 Steps
+            </h2>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-6">
+            <div class="rounded-3xl p-6 border-2 border-slate-950 bg-white shadow-[4px_4px_0px_0px_rgba(2,6,23,1)]">
+              <span class="w-10 h-10 rounded-xl bg-[#FCD34D] border-2 border-slate-950 flex items-center justify-center font-display font-black text-sm text-slate-950 shadow-[2px_2px_0px_0px_rgba(2,6,23,1)] mb-4">
+                01
+              </span>
+              <h3 class="font-display font-black uppercase text-base text-slate-950 mb-1.5">
+                Sign Up Free
+              </h3>
+              <p class="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed">
+                Sign in with Google to receive 30 free AI Studio credits instantly.
+              </p>
             </div>
-            <div class="p-4 border-2 border-slate-950 bg-[#FAF9F5]">
-              <span class="text-amber-600 font-bold block mb-1">03 / Export MP4</span>
-              Preview your clip and download a clean, watermark-free MP4 immediately.
+
+            <div class="rounded-3xl p-6 border-2 border-slate-950 bg-white shadow-[4px_4px_0px_0px_rgba(2,6,23,1)]">
+              <span class="w-10 h-10 rounded-xl bg-[#87E6F9] border-2 border-slate-950 flex items-center justify-center font-display font-black text-sm text-slate-950 shadow-[2px_2px_0px_0px_rgba(2,6,23,1)] mb-4">
+                02
+              </span>
+              <h3 class="font-display font-black uppercase text-base text-slate-950 mb-1.5">
+                Prompt &amp; Format
+              </h3>
+              <p class="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed">
+                Write a prompt or upload keyframes, then pick 720p/1080p/2K, duration, and ratio.
+              </p>
+            </div>
+
+            <div class="rounded-3xl p-6 border-2 border-slate-950 bg-white shadow-[4px_4px_0px_0px_rgba(2,6,23,1)]">
+              <span class="w-10 h-10 rounded-xl bg-[#A3E635] border-2 border-slate-950 flex items-center justify-center font-display font-black text-sm text-slate-950 shadow-[2px_2px_0px_0px_rgba(2,6,23,1)] mb-4">
+                03
+              </span>
+              <h3 class="font-display font-black uppercase text-base text-slate-950 mb-1.5">
+                Export MP4
+              </h3>
+              <p class="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed">
+                Preview your generated video and download a clean, watermark-free MP4 immediately.
+              </p>
             </div>
           </div>
         </div>
 
         {/* VISIBLE FAQ SECTION */}
-        <div class="space-y-5 border-t-2 border-slate-950 pt-10">
-          <h2 class="text-2xl sm:text-3xl font-black font-display uppercase text-slate-950">
+        <div class="space-y-6 border-t-2 border-slate-950 pt-12">
+          <h2 class="text-3xl sm:text-4xl font-black font-display uppercase tracking-tight text-slate-950">
             Frequently Asked Questions
           </h2>
           <div class="space-y-3">
             {faqs.map((faq) => (
-              <details class="group border-2 border-slate-950 bg-[#FAF9F5] p-4">
-                <summary class="font-display font-black uppercase text-sm text-slate-950 cursor-pointer list-none flex items-center justify-between gap-4">
+              <details class="group rounded-2xl border-2 border-slate-950 bg-white p-5 shadow-[3px_3px_0px_0px_rgba(2,6,23,1)]">
+                <summary class="font-display font-black uppercase text-sm sm:text-base text-slate-950 cursor-pointer list-none flex items-center justify-between gap-4">
                   <span>{faq.q}</span>
-                  <span class="font-mono text-amber-600 text-base shrink-0 group-open:rotate-45 transition-transform">+</span>
+                  <span class="w-7 h-7 rounded-lg bg-[#FCD34D] border border-slate-950 flex items-center justify-center font-black text-slate-950 text-base shrink-0 group-open:rotate-45 transition-transform">
+                    +
+                  </span>
                 </summary>
-                <p class="mt-3 text-xs sm:text-sm text-slate-700 font-medium leading-relaxed">
+                <p class="mt-3 text-xs sm:text-sm text-slate-600 font-medium leading-relaxed">
                   {faq.a}
                 </p>
               </details>
@@ -319,42 +623,91 @@ const samplePrompts = [
         </div>
 
         {/* CROSS-LINK */}
-        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 border-2 border-slate-950 bg-[#FAF9F5]">
+        <div class="rounded-3xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-6 border-2 border-slate-950 bg-gradient-to-r from-[#F0FDF9] to-white shadow-[4px_4px_0px_0px_rgba(2,6,23,1)]">
           <div class="space-y-1">
-            <span class="text-[10px] font-mono font-black uppercase tracking-widest text-amber-600">
+            <span class="text-[11px] font-black uppercase tracking-widest text-emerald-700">
               Need Stills First?
             </span>
-            <p class="text-sm font-black font-display uppercase text-slate-950">
+            <p class="text-base font-black font-display uppercase text-slate-950">
               Generate Custom Keyframes with Our Free AI Image Generator
             </p>
           </div>
           <a
             href="/free-image-generation"
-            class="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-100 border-2 border-slate-950 font-mono font-black text-xs uppercase text-slate-950 shrink-0"
+            class="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#A4E8D7] hover:bg-[#7BD9C2] border-2 border-slate-950 font-black text-xs uppercase tracking-wider text-slate-950 shrink-0 transition-colors"
           >
             <span>Try Image Generator</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </a>
         </div>
 
-        {/* CTA Banner */}
-        <div class="border-4 border-slate-950 bg-slate-900 text-white p-8 shadow-[6px_6px_0px_0px_rgba(245,158,11,1)] text-center space-y-4">
-          <h2 class="text-xl sm:text-2xl font-black font-display uppercase">
+        {/* CLOSING HIGH-CONTRAST CTA */}
+        <div class="rounded-3xl border-2 border-slate-950 bg-slate-950 text-white p-8 sm:p-10 shadow-[8px_8px_0px_0px_rgba(245,158,11,1)] text-center space-y-5">
+          <h2 class="text-2xl sm:text-3xl font-black font-display uppercase tracking-tight">
             Generate Your First Watermark-Free AI Video
           </h2>
-          <p class="text-slate-300 text-xs sm:text-sm leading-relaxed max-w-md mx-auto">
+          <p class="text-slate-300 text-sm leading-relaxed max-w-md mx-auto font-medium">
             Claim 30 free studio credits right now—no credit card required.
           </p>
           <a
-            href="/ai-studio"
-            class="inline-block bg-amber-500 hover:bg-[#f7ab1a] text-slate-950 font-black py-3 px-6 text-xs uppercase tracking-wider border-2 border-slate-950 transition-all cursor-pointer font-mono"
+            href="/ai-studio?mode=t2v"
+            class="inline-flex items-center gap-2 bg-amber-500 hover:bg-[#f7ab1a] text-slate-950 font-black py-3.5 px-7 text-xs uppercase tracking-widest border-2 border-slate-950 shadow-[3px_3px_0px_0px_rgba(255,255,255,1)] transition-all cursor-pointer"
           >
-            Open AI Studio &amp; Claim 30 Credits
+            <span>Open AI Studio &amp; Claim 30 Credits</span>
+            <ArrowRight className="w-4 h-4" />
           </a>
         </div>
       </div>
     </section>
   </main>
+
+  <script is:inline>
+    (function () {
+      const desktopVideo = document.getElementById("showcase-video-desktop");
+      const mobileVideo = document.getElementById("showcase-video-mobile");
+      const toggleBtn = document.getElementById("hero-video-sound-toggle");
+      const mq = window.matchMedia("(min-width: 768px)");
+
+      function getActiveVideo() {
+        return mq.matches ? desktopVideo : mobileVideo;
+      }
+
+      function syncButton(isMuted) {
+        if (!toggleBtn) return;
+        const mutedEl = toggleBtn.querySelector('[data-sound-icon="muted"]');
+        const unmutedEl = toggleBtn.querySelector('[data-sound-icon="unmuted"]');
+        if (mutedEl) mutedEl.classList.toggle("hidden", !isMuted);
+        if (unmutedEl) {
+          unmutedEl.classList.toggle("hidden", isMuted);
+          unmutedEl.classList.toggle("inline-flex", !isMuted);
+        }
+      }
+
+      if (toggleBtn) {
+        toggleBtn.addEventListener("click", function () {
+          const active = getActiveVideo();
+          const inactive = mq.matches ? mobileVideo : desktopVideo;
+          if (!active) return;
+          if (inactive) inactive.muted = true;
+          active.muted = !active.muted;
+          if (!active.muted) {
+            active.play().catch(function () {});
+          }
+          syncButton(active.muted);
+        });
+      }
+
+      function handleViewportChange() {
+        if (desktopVideo) desktopVideo.muted = true;
+        if (mobileVideo) mobileVideo.muted = true;
+        syncButton(true);
+      }
+
+      if (mq.addEventListener) {
+        mq.addEventListener("change", handleViewportChange);
+      }
+    })();
+  </script>
 
   <Footer client:visible />
 </BaseLayout>

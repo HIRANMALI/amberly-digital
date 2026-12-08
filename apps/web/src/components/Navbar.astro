@@ -25,7 +25,7 @@ import { SERVICES } from "@/lib/seo-data";
       <div class="hidden lg:flex items-center gap-8 h-20 relative">
         <a
           href="/"
-          class="text-xs font-mono font-black text-slate-900 hover:text-amber-600 transition-colors uppercase tracking-widest py-2"
+          class="text-xs font-black text-slate-900 hover:text-amber-600 transition-colors uppercase tracking-widest py-2"
         >
           Home
         </a>
@@ -33,7 +33,7 @@ import { SERVICES } from "@/lib/seo-data";
         <!-- Services Dropdown -->
         <div class="h-full flex items-center relative group">
           <button
-            class="text-xs font-mono font-black text-slate-900 hover:text-amber-600 transition-colors uppercase tracking-widest flex items-center gap-1 py-2 cursor-pointer"
+            class="text-xs font-black text-slate-900 hover:text-amber-600 transition-colors uppercase tracking-widest flex items-center gap-1 py-2 cursor-pointer"
           >
             Services
             <svg
@@ -94,7 +94,7 @@ import { SERVICES } from "@/lib/seo-data";
                         <Fragment set:html={iconSvg} />
                       </div>
                       <div class="flex flex-col gap-0.5">
-                        <span class="text-xs font-black font-mono uppercase tracking-wider text-slate-900 transition-colors">
+                        <span class="text-xs font-black uppercase tracking-wider text-slate-900 transition-colors">
                           {s.title}
                         </span>
                         <span class="text-[10px] text-slate-550 leading-normal font-semibold">
@@ -111,14 +111,14 @@ import { SERVICES } from "@/lib/seo-data";
 
         <a
           href="/ai-studio"
-          class="text-xs font-mono font-black text-slate-900 hover:text-amber-600 transition-colors uppercase tracking-widest py-2"
+          class="text-xs font-black text-slate-900 hover:text-amber-600 transition-colors uppercase tracking-widest py-2"
         >
           AI STUDIO
         </a>
 
         <a
           href="/pricing"
-          class="text-xs font-mono font-black text-slate-900 hover:text-amber-600 transition-colors uppercase tracking-widest py-2"
+          class="text-xs font-black text-slate-900 hover:text-amber-600 transition-colors uppercase tracking-widest py-2"
         >
           Pricing
         </a>
@@ -227,25 +227,25 @@ import { SERVICES } from "@/lib/seo-data";
   <div class="flex flex-col gap-4">
     <a
       href="/"
-      class="mobile-menu-link text-sm font-black font-mono uppercase tracking-widest text-slate-900 hover:text-amber-600 transition-colors py-2 border-b border-slate-100"
+      class="mobile-menu-link text-sm font-black uppercase tracking-widest text-slate-900 hover:text-amber-600 transition-colors py-2 border-b border-slate-100"
     >
       Home
     </a>
     <a
       href="/ai-studio"
-      class="mobile-menu-link text-sm font-black font-mono uppercase tracking-widest text-slate-900 hover:text-amber-600 transition-colors py-2 border-b border-slate-100"
+      class="mobile-menu-link text-sm font-black uppercase tracking-widest text-slate-900 hover:text-amber-600 transition-colors py-2 border-b border-slate-100"
     >
       AI STUDIO
     </a>
     <a
       href="/ai-studio?view=history"
-      class="mobile-menu-link text-sm font-black font-mono uppercase tracking-widest text-slate-900 hover:text-amber-600 transition-colors py-2 border-b border-slate-100"
+      class="mobile-menu-link text-sm font-black uppercase tracking-widest text-slate-900 hover:text-amber-600 transition-colors py-2 border-b border-slate-100"
     >
       Task History
     </a>
     <a
       href="/pricing"
-      class="mobile-menu-link text-sm font-black font-mono uppercase tracking-widest text-slate-900 hover:text-amber-600 transition-colors py-2 border-b border-slate-100"
+      class="mobile-menu-link text-sm font-black uppercase tracking-widest text-slate-900 hover:text-amber-600 transition-colors py-2 border-b border-slate-100"
     >
       Pricing
     </a>
@@ -253,7 +253,7 @@ import { SERVICES } from "@/lib/seo-data";
     <div class="flex flex-col">
       <button
         id="mobile-services-btn"
-        class="text-sm font-black font-mono uppercase tracking-widest text-slate-900 hover:text-amber-600 transition-colors py-2 border-b border-slate-100 flex items-center justify-between cursor-pointer"
+        class="text-sm font-black uppercase tracking-widest text-slate-900 hover:text-amber-600 transition-colors py-2 border-b border-slate-100 flex items-center justify-between cursor-pointer"
       >
         <span>Services</span>
         <svg
@@ -276,7 +276,7 @@ import { SERVICES } from "@/lib/seo-data";
           Object.entries(SERVICES).map(([slug, s]) => (
             <a
               href={s.path || `/services/${slug}`}
-              class="mobile-menu-link text-xs font-mono font-bold uppercase py-1.5 text-slate-700 hover:text-amber-600 transition-colors"
+              class="mobile-menu-link text-xs font-bold uppercase py-1.5 text-slate-700 hover:text-amber-600 transition-colors"
             >
               {s.title}
             </a>

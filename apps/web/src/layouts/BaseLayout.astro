@@ -33,9 +33,10 @@ const canonicalUrl = new URL(
 const publicApiUrl = import.meta.env.PUBLIC_API_URL;
 const publicLocalApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL;
 
-// Ringg.AI widget: exclude /ai-studio, /blog, and /admin routes (and all their sub-pages)
+// Ringg.AI widget: exclude /ai-studio, /pricing, /blog, and /admin routes (and all their sub-pages)
 const showRinggWidget =
   !Astro.url.pathname.startsWith('/ai-studio') &&
+  !Astro.url.pathname.startsWith('/pricing') &&
   !Astro.url.pathname.startsWith('/blog') &&
   !Astro.url.pathname.startsWith('/admin');
 
