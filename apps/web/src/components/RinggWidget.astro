@@ -527,6 +527,45 @@ const CDN_VERSION = "2.0.0-beta.15";
       } catch (e) {}
     }, 250);
 
+    // ─ Public Demo Trigger ───────────────────────────────────────────
+    window.openAmberlyVoiceWidget = function () {
+      var unauthBtn = document.getElementById("ringg-unauth-btn");
+      var trigger = document.getElementById("ringg-unauth-trigger");
+      var modal = document.getElementById("ringg-auth-modal");
+
+      // If unauthenticated launcher is visible, open sign-in modal
+      if (unauthBtn && !unauthBtn.classList.contains("hidden")) {
+        if (trigger) {
+          trigger.click();
+          return true;
+        }
+        if (modal) {
+          modal.classList.remove("hidden");
+          return true;
+        }
+      }
+
+      // If authenticated Ringg widget is mounted, trigger its launcher
+      var container = document.getElementById("ringg_ai_container");
+      if (container) {
+        var actionEl =
+          container.querySelector("button") ||
+          container.querySelector('[role="button"]') ||
+          container.querySelector("iframe");
+        if (actionEl) {
+          actionEl.click();
+          return true;
+        }
+      }
+
+      // Fallback: if auth modal exists, show it rather than failing silently
+      if (modal && !widgetLoaded) {
+        modal.classList.remove("hidden");
+        return true;
+      }
+      return false;
+    };
+
     // ─ Boot ──────────────────────────────────────────────────────────
     document.addEventListener("DOMContentLoaded", checkAuth);
   })();

@@ -10,6 +10,7 @@ import modules.users.models  # noqa: F401
 import modules.auth.models  # noqa: F401
 import modules.tasks.models  # noqa: F401
 import modules.billing.models  # noqa: F401
+import modules.consultations.models  # noqa: F401
 
 logger = logging.getLogger(__name__)
 

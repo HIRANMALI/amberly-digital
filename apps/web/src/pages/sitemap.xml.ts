@@ -92,6 +92,20 @@ export const GET: APIRoute = async () => {
     });
   });
 
+  // 6. Legal Pages (Priority 0.4)
+  urls.push({
+    loc: `${BASE_URL}/privacy-policy`,
+    priority: 0.4,
+    changefreq: 'yearly',
+    lastmod: currentDate
+  });
+  urls.push({
+    loc: `${BASE_URL}/terms`,
+    priority: 0.4,
+    changefreq: 'yearly',
+    lastmod: currentDate
+  });
+
   const xmlString = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls

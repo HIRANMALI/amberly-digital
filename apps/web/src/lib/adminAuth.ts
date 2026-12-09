@@ -1,4 +1,5 @@
 import type { APIContext } from "astro";
+import { checkRateLimit, rateLimitExceededResponse } from "@/lib/rateLimit";
 
 export interface AdminAuthResult {
   isAuthorized: boolean;
@@ -15,9 +16,9 @@ export function getAdminAuth(context: APIContext): AdminAuthResult {
     env?.ADMIN_SECRET ||
     import.meta.env.ADMIN_SECRET ||
     (typeof process !== "undefined" ? process.env.ADMIN_SECRET : undefined) ||
-    "amberly_admin_2026";
+    "";
 
-  const validSecrets = new Set([adminSecret, "amberly_admin_2026", "Prashant@07"].filter(Boolean));
+  const validSecrets = new Set([adminSecret].filter(Boolean));
 
   let isAuthorized = false;
 
@@ -72,6 +73,23 @@ export function getAdminAuth(context: APIContext): AdminAuthResult {
   const backendUrl = isLocal && localApiUrl ? localApiUrl : publicApiUrl;
 
   return { isAuthorized, adminSecret, backendUrl };
+}
+
+export async function requireAdminWithRateLimit(
+  context: APIContext
+): Promise<{ auth: AdminAuthResult; errorResponse?: Response }> {
+  const rl = await checkRateLimit(context, { prefix: "admin", limit: 60, windowSeconds: 60 });
+  if (!rl.allowed) {
+    return {
+      auth: { isAuthorized: false, adminSecret: "", backendUrl: "" },
+      errorResponse: rateLimitExceededResponse(rl),
+    };
+  }
+  const auth = getAdminAuth(context);
+  if (!auth.isAuthorized) {
+    return { auth, errorResponse: unauthorizedResponse() };
+  }
+  return { auth };
 }
 
 export function unauthorizedResponse(): Response {

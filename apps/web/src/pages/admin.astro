@@ -9,9 +9,9 @@ const adminSecret =
   env?.ADMIN_SECRET ||
   import.meta.env.ADMIN_SECRET ||
   (typeof process !== "undefined" ? process.env.ADMIN_SECRET : undefined) ||
-  "amberly_admin_2026";
+  "";
 
-const validSecrets = new Set([adminSecret, "amberly_admin_2026", "Prashant@07"].filter(Boolean));
+const validSecrets = new Set([adminSecret].filter(Boolean));
 
 let authorized = false;
 

@@ -315,7 +315,6 @@ class AgnesVideoAPI:
             "prompt": prompt,
             "seconds": dur_sec,
             "size": size,
-            "aspect_ratio": aspect_ratio,
         }
 
         if seed is not None:
@@ -325,6 +324,7 @@ class AgnesVideoAPI:
 
         if n_refs == 0:
             payload["mode"] = "text"
+            payload["aspect_ratio"] = aspect_ratio
             mode_desc = "text-to-video"
         elif n_refs == 1:
             payload["mode"] = "keyframe"

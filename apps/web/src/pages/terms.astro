@@ -1,0 +1,62 @@
+---
+export const prerender = true;
+
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Navbar from "@/components/Navbar.astro";
+import { Footer } from "@/components/Footer";
+---
+
+<BaseLayout
+  title="Terms of Service & IP Ownership | Amberly Digital"
+  description="Terms of Service, AI Studio credit policies, acceptable use, and client IP & code ownership at Amberly Digital."
+>
+  <Navbar />
+
+  <main class="bg-white flex-1">
+    <header class="border-b-2 border-slate-950 py-14 bg-slate-50">
+      <div class="max-w-3xl mx-auto px-6">
+        <span class="inline-block text-[10px] font-mono font-black px-2.5 py-0.5 border border-amber-500 bg-amber-100 text-amber-900 uppercase tracking-widest mb-4">
+          Terms &amp; Ownership
+        </span>
+        <h1 class="text-3xl sm:text-5xl font-black font-display text-slate-950 uppercase tracking-tight leading-tight">
+          Terms of Service
+        </h1>
+        <p class="text-xs font-mono text-slate-500 mt-4">
+          Effective Date: December 2026 · Contact: hello@amberlydigital.com
+        </p>
+      </div>
+    </header>
+
+    <section class="py-14 border-b-2 border-slate-950">
+      <div class="max-w-3xl mx-auto px-6 blog-content">
+        <h3>1. Use of Amber AI Studio &amp; Credits</h3>
+        <p>
+          New accounts receive 30 free sign-up credits. Credits are deducted when a generation job is submitted and are automatically refunded if a generation fails or is cancelled prior to completion.
+        </p>
+
+        <h3>2. Acceptable Use &amp; Content Safety</h3>
+        <p>
+          You agree not to generate or upload unlawful, non-consensual, sexually explicit (NSFW), abusive, or harmful content. Prompts and uploaded reference images are screened automatically, and accounts violating safety guidelines may be suspended.
+        </p>
+
+        <h3 id="ip-ownership">3. IP &amp; Code Ownership</h3>
+        <ul>
+          <li><strong>AI Studio Outputs:</strong> Images and videos generated through your Amber AI Studio account include commercial usage rights for your marketing, web, and client campaigns.</li>
+          <li><strong>Custom Client Engineering:</strong> Upon completion and final milestone payment, clients retain 100% full intellectual property ownership of custom source code, integrations, and project deliverables built for them by Amberly Digital.</li>
+        </ul>
+
+        <h3>4. Service Availability</h3>
+        <p>
+          We strive for high reliability across our APIs and voice agents, though third-party AI model availability and upstream network conditions may occasionally cause interruptions.
+        </p>
+
+        <h3>5. Contact</h3>
+        <p>
+          Questions regarding these terms or custom enterprise agreements can be sent to <a href="mailto:hello@amberlydigital.com" class="text-amber-700 font-bold underline">hello@amberlydigital.com</a>.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <Footer client:visible />
+</BaseLayout>

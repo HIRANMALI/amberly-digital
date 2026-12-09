@@ -763,22 +763,10 @@ const outcomeBenefits = [
   <!-- SCRIPTS: RINGG AI WIDGET DEMO TRIGGER BINDINGS -->
   <script is:inline>
     function triggerRinggDemo() {
-      // 1. Try unauthenticated sign-in modal first
-      var unauthBtn = document.getElementById("ringg-unauth-btn");
-      if (unauthBtn) {
-        unauthBtn.click();
+      if (typeof window.openAmberlyVoiceWidget === "function" && window.openAmberlyVoiceWidget()) {
         return;
       }
-      // 2. Try auth-gated Ringg container
-      var container = document.getElementById("ringg_ai_container");
-      if (container) {
-        var btn = container.querySelector("button") || container.querySelector("iframe");
-        if (btn) {
-          btn.click();
-          return;
-        }
-      }
-      // 3. Fallback smooth scroll to live sample transcript
+      // Fallback smooth scroll to live sample transcript if widget failed to load
       var sampleSection = document.getElementById("sample-call-section");
       if (sampleSection) {
         sampleSection.scrollIntoView({ behavior: "smooth" });
