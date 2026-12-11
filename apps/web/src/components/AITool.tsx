@@ -33,6 +33,9 @@ import {
   Clapperboard
 } from 'lucide-react';
 import { PricingPlans } from './PricingPlans';
+import { trackEvent } from '@/lib/analytics';
+
+const STUDIO_DRAFT_STORAGE_KEY = 'amberly_pending_studio_draft';
 
 interface QuotaStatus {
   plan: 'free' | 'pro' | string;
@@ -314,6 +317,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
   const [previewTask, setPreviewTask] = useState<any | null>(null);
   const [previewVideoError, setPreviewVideoError] = useState(false);
   const [showSignOutModal, setShowSignOutModal] = useState(false);
+  const [showGuestSignInModal, setShowGuestSignInModal] = useState(false);
   
   // Task List States (10-batch paginated with per-tab cache)
   const [tasksByTab, setTasksByTab] = useState<Record<'all' | 'image' | 'video', any[]>>(() => {
@@ -547,13 +551,43 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
   }, [activeApiUrl]);
 
   useEffect(() => {
-    // Check URL for auth_error and mode
+    // Check URL for auth_error, mode, and prefilled prompt
     const params = new URLSearchParams(window.location.search);
     const modeParam = params.get('mode');
-    const initialStudio: StudioKey = modeParam === 't2v' || modeParam === 'i2v' ? 'video' : 'image';
+    const promptParam = params.get('prompt');
+    const resolvedMode: 'i2i' | 't2v' | 'i2v' =
+      modeParam === 't2v' || modeParam === 'i2v' || modeParam === 'i2i' ? modeParam : 'i2i';
+    const initialStudio: StudioKey = resolvedMode === 't2v' || resolvedMode === 'i2v' ? 'video' : 'image';
     if (modeParam === 't2v' || modeParam === 'i2v' || modeParam === 'i2i') {
-      setMode(modeParam as any);
+      setMode(resolvedMode);
     }
+
+    if (promptParam && promptParam.trim()) {
+      setPrompts((prev) => ({ ...prev, [resolvedMode]: promptParam.trim() }));
+      trackEvent('studio_prompt_interact', { source: 'url_prefill', mode: resolvedMode });
+    } else {
+      try {
+        const rawDraft = sessionStorage.getItem(STUDIO_DRAFT_STORAGE_KEY);
+        if (rawDraft) {
+          const draft = JSON.parse(rawDraft);
+          if (draft && typeof draft.prompt === 'string' && draft.prompt.trim()) {
+            const draftMode: 'i2i' | 't2v' | 'i2v' =
+              draft.mode === 't2v' || draft.mode === 'i2v' || draft.mode === 'i2i' ? draft.mode : resolvedMode;
+            setMode(draftMode);
+            setPrompts((prev) => ({ ...prev, [draftMode]: draft.prompt }));
+            if (draft.resolution) setResolution(draft.resolution);
+            if (draft.videoQuality) setVideoQuality(draft.videoQuality);
+            if (draft.duration) setDuration(Number(draft.duration));
+            if (draft.imageModel) setImageModel(draft.imageModel);
+            if (draft.videoModel) setVideoModel(draft.videoModel);
+          }
+          sessionStorage.removeItem(STUDIO_DRAFT_STORAGE_KEY);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
     const authError = params.get('auth_error');
     if (authError) {
       updateStudioState(initialStudio, { errorMsg: decodeURIComponent(authError) });
@@ -1156,6 +1190,33 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       updateStudioState(studioKey, { errorMsg: safetyErr });
       return;
     }
+
+    trackEvent('studio_generate_click', {
+      mode: submitMode,
+      authenticated: Boolean(user),
+    });
+
+    // Defer Google sign-in until the user actually clicks Generate, preserving their prompt draft
+    if (!user) {
+      try {
+        sessionStorage.setItem(
+          STUDIO_DRAFT_STORAGE_KEY,
+          JSON.stringify({
+            mode: submitMode,
+            prompt,
+            resolution,
+            videoQuality,
+            duration,
+            imageModel,
+            videoModel,
+          }),
+        );
+      } catch {
+        // Ignore storage errors
+      }
+      setShowGuestSignInModal(true);
+      return;
+    }
     
     updateStudioState(studioKey, {
       errorMsg: null,
@@ -1653,7 +1714,9 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
   };
 
   const googleAuthUrl = `${activeApiUrl}/auth/google?redirect_to=${encodeURIComponent(
-    typeof window !== 'undefined' ? window.location.origin + '/ai-studio' : 'http://localhost:4321/ai-studio'
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/ai-studio?mode=${mode}`
+      : 'http://localhost:4321/ai-studio'
   )}`;
 
   const activeQuickPrompts = isVideoMode ? QUICK_PROMPTS.video : QUICK_PROMPTS.image;
@@ -2404,6 +2467,32 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                   </h1>
                 </div>
 
+                {/* Desktop Quick-Start Prompt Chips (visible immediately before sign-in) */}
+                <div className="hidden lg:flex flex-wrap items-center justify-center gap-2 px-4">
+                  {activeQuickPrompts.map((suggestion, idx) => {
+                    const PromptIcon = promptIcons[idx % promptIcons.length];
+                    return (
+                      <button
+                        key={suggestion}
+                        type="button"
+                        onClick={() => {
+                          setPrompt(suggestion);
+                          trackEvent('studio_prompt_interact', {
+                            source: 'desktop_chip',
+                            mode,
+                          });
+                          promptTextareaRef.current?.focus();
+                        }}
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/90 hover:bg-amber-50 border border-slate-200 hover:border-slate-950 text-xs font-semibold text-slate-700 hover:text-slate-950 shadow-2xs transition-all cursor-pointer max-w-[260px]"
+                        title={suggestion}
+                      >
+                        <PromptIcon className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        <span className="truncate">{suggestion}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
                 {/* Mobile-only Suggestion Rows with real subject icons */}
                 <div className="lg:hidden flex flex-col gap-1.5 px-1">
                   {activeQuickPrompts.map((suggestion, idx) => {
@@ -2414,6 +2503,10 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                         type="button"
                         onClick={() => {
                           setPrompt(suggestion);
+                          trackEvent('studio_prompt_interact', {
+                            source: 'mobile_chip',
+                            mode,
+                          });
                           promptTextareaRef.current?.focus();
                         }}
                         className="w-full flex items-start gap-3 px-3 py-2.5 rounded-2xl hover:bg-slate-50 active:bg-slate-100 text-left transition-colors cursor-pointer"
@@ -2704,7 +2797,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
-                    if (!isGenerateDisabled && user && !isLimitHit) {
+                    if (!isGenerateDisabled && !isLimitHit) {
                       (e.currentTarget.form as HTMLFormElement | null)?.requestSubmit();
                     }
                   }
@@ -2758,8 +2851,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                 </div>
 
                 {/* Compact Action Button inside Pill */}
-                {user ? (
-                  isSubmitting || taskStatus === 'running' ? (
+                {user && (isSubmitting || taskStatus === 'running') ? (
                     <button
                       type="button"
                       onClick={handleCancelGeneration}
@@ -2778,7 +2870,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                         </>
                       )}
                     </button>
-                  ) : isLimitHit ? (
+                  ) : user && isLimitHit ? (
                     <button
                       type="button"
                       onClick={handleOpenPricing}
@@ -2809,16 +2901,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                         <CreditIcon className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                       </span>
                     </button>
-                  )
-                ) : (
-                  <a
-                    href={googleAuthUrl}
-                    className="h-8 sm:h-9 px-3 sm:px-3.5 bg-slate-950 hover:bg-slate-800 text-white text-[11px] sm:text-xs font-bold rounded-full flex items-center justify-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer whitespace-nowrap"
-                  >
-                    <GoogleLogo />
-                    <span>Sign In</span>
-                  </a>
-                )}
+                  )}
               </div>
             </div>
               );
@@ -3215,6 +3298,55 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
           </div>
         );
       })()}
+
+      {/* Deferred Guest Sign-In Modal (keeps prompt saved across OAuth redirect) */}
+      {showGuestSignInModal && (
+        <div
+          onClick={() => setShowGuestSignInModal(false)}
+          className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border-2 border-slate-950 rounded-2xl max-w-md w-full p-6 shadow-[6px_6px_0px_0px_rgba(2,6,23,1)] space-y-5 relative"
+          >
+            <button
+              type="button"
+              onClick={() => setShowGuestSignInModal(false)}
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-900 p-1 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+              aria-label="Close sign in dialog"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="space-y-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FCD34D] border border-slate-950 text-[10px] font-black uppercase tracking-wider text-slate-950">
+                <Zap className="w-3 h-3" /> 30 Free Credits Included
+              </span>
+              <h3 className="text-xl font-black font-display uppercase text-slate-950 tracking-tight">
+                Sign In to Render Your {isVideoMode ? 'Video' : 'Image'}
+              </h3>
+              <p className="text-xs text-slate-600 font-medium leading-relaxed">
+                Your prompt is saved automatically. Continue with Google to claim 30 free credits (no card required) and generate watermark-free output.
+              </p>
+            </div>
+
+            {prompt.trim() && (
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 font-medium line-clamp-2">
+                “{prompt.trim()}”
+              </div>
+            )}
+
+            <a
+              href={googleAuthUrl}
+              onClick={() => trackEvent('auth_signin_start', { source: 'studio_generate_modal', mode })}
+              className="w-full py-3 px-4 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-colors shadow-sm"
+            >
+              <GoogleLogo />
+              <span>Continue with Google &amp; Claim 30 Credits</span>
+            </a>
+          </div>
+        </div>
+      )}
 
       {/* Sign Out Confirmation Modal */}
       {showSignOutModal && (

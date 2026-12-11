@@ -132,18 +132,14 @@
   color: var(--color-slate-800);
 }
 
-/* Scroll Reveal Animation Styles */
-header,
-section,
+/* Scroll Reveal Animation Styles (apply only to opt-in below-the-fold .scroll-reveal blocks so hero <header> and first <section> render immediately) */
 .scroll-reveal {
   opacity: 0;
   transform: translateY(30px);
-  transition: opacity 1s cubic-bezier(0.16, 1, 0.3, 1), transform 1s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1), transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform, opacity;
 }
 
-header.reveal-active,
-section.reveal-active,
 .scroll-reveal.reveal-active {
   opacity: 1;
   transform: translateY(0);
