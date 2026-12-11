@@ -27,13 +27,9 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# Admin secret keys
-ADMIN_SECRETS = {
-    os.getenv("ADMIN_SECRET", "amberly_admin_2026"),
-    "amberly_admin_2026",
-    "Prashant@07"
-}
-ADMIN_SECRETS = {s for s in ADMIN_SECRETS if s}
+# Admin secret key loaded strictly from environment (no hardcoded fallbacks)
+_admin_secret_env = os.getenv("ADMIN_SECRET", "").strip()
+ADMIN_SECRETS = {_admin_secret_env} if _admin_secret_env else set()
 
 
 async def verify_admin_access(

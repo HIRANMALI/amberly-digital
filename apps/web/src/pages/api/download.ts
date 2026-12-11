@@ -1,13 +1,51 @@
 import type { APIRoute } from 'astro';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rateLimit';
 
-export const GET: APIRoute = async ({ request }) => {
-  const urlParams = new URL(request.url).searchParams;
+function isAllowedRemoteUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+      /^169\.254\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const GET: APIRoute = async (context) => {
+  const rl = await checkRateLimit(context, { prefix: 'download', limit: 30, windowSeconds: 60 });
+  if (!rl.allowed) {
+    return rateLimitExceededResponse(rl);
+  }
+
+  const urlParams = new URL(context.request.url).searchParams;
   const targetUrl = urlParams.get('url');
 
   if (!targetUrl) {
     return new Response(JSON.stringify({ error: 'Missing url parameter' }), {
       status: 400,
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json', ...rl.headers }
+    });
+  }
+
+  if (!isAllowedRemoteUrl(targetUrl)) {
+    return new Response(JSON.stringify({ error: 'Invalid or disallowed download URL' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json', ...rl.headers }
     });
   }
 
@@ -19,8 +57,7 @@ export const GET: APIRoute = async ({ request }) => {
 
     const contentType = response.headers.get('Content-Type') || 'application/octet-stream';
     const blob = await response.blob();
-    
-    // Extract file extension from Content-Type or targetUrl
+
     let ext = 'png';
     if (contentType.includes('video/mp4') || targetUrl.endsWith('.mp4')) ext = 'mp4';
     else if (contentType.includes('image/jpeg') || targetUrl.endsWith('.jpg') || targetUrl.endsWith('.jpeg')) ext = 'jpg';
@@ -33,13 +70,14 @@ export const GET: APIRoute = async ({ request }) => {
       status: 200,
       headers: {
         'Content-Type': contentType,
-        'Content-Disposition': `attachment; filename="${filename}"`
+        'Content-Disposition': `attachment; filename="${filename}"`,
+        ...rl.headers
       }
     });
   } catch (err: any) {
     return new Response(JSON.stringify({ error: err.message || 'Failed to download file' }), {
       status: 500,
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json', ...rl.headers }
     });
   }
 };

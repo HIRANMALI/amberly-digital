@@ -1,12 +1,10 @@
 import type { APIRoute } from "astro";
-import { getAdminAuth, unauthorizedResponse } from "@/lib/adminAuth";
+import { requireAdminWithRateLimit } from "@/lib/adminAuth";
 
 export const GET: APIRoute = async (context) => {
-  const { isAuthorized, adminSecret, backendUrl } = getAdminAuth(context);
-
-  if (!isAuthorized) {
-    return unauthorizedResponse();
-  }
+  const { auth, errorResponse } = await requireAdminWithRateLimit(context);
+  if (errorResponse) return errorResponse;
+  const { adminSecret, backendUrl } = auth;
 
   try {
     const backendRes = await fetch(`${backendUrl}/admin/stats`, {

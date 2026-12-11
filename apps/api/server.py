@@ -85,6 +85,10 @@ app = FastAPI(title="Agnes Video Generator", lifespan=lifespan)
 from core.middleware import register_standardized_responses
 register_standardized_responses(app)
 
+# Register sliding-window API rate limiter
+from core.rate_limit import RateLimitASGIMiddleware
+app.add_middleware(RateLimitASGIMiddleware)
+
 # Register CORSMiddleware LAST so that it is the outermost middleware and wraps all responses (including 401/500 errors)
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -129,6 +133,9 @@ app.include_router(admin_router, prefix="/api/v1/admin", tags=["admin"])
 
 from modules.billing.router import router as billing_router
 app.include_router(billing_router, prefix="/api/v1/billing", tags=["billing"])
+
+from modules.consultations.router import router as consultations_router
+app.include_router(consultations_router, prefix="/api/v1/consultations", tags=["consultations"])
 
 
 # ═══════════════════════════════════════════════════

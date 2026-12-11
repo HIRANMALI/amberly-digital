@@ -1,7 +1,8 @@
 import type { APIRoute } from "astro";
+import { getAdminAuth, unauthorizedResponse } from "@/lib/adminAuth";
+import { checkRateLimit, rateLimitExceededResponse } from "@/lib/rateLimit";
 
-interface ConsultationBooking {
-  id?: string;
+interface ConsultationPayload {
   businessName: string;
   phone?: string;
   email: string;
@@ -10,90 +11,184 @@ interface ConsultationBooking {
   message?: string;
   bookingDate?: string;
   bookingTime?: string;
-  createdAt?: string;
-  status?: string;
 }
 
-// In-memory store (persists for lifecycle of server process)
-const consultations: ConsultationBooking[] = [
-  {
-    id: "demo-1",
-    businessName: "Bondi Emergency Plumbing",
-    phone: "0412 345 678",
-    email: "mark@bondiplumbing.com.au",
-    contactName: "Mark Harrison",
-    interestedService: "AI Receptionist",
-    message: "Interested in setting up 24/7 call answering.",
-    bookingDate: "2026-06-06",
-    bookingTime: "10:30 AM",
-    createdAt: new Date().toLocaleDateString("en-AU"),
-    status: "Confirmed"
-  }
-];
+function resolveBackendUrl(context: Parameters<APIRoute>[0]): string {
+  const env = (context.locals as any).runtime?.env;
+  const publicApiUrl =
+    env?.PUBLIC_API_URL ||
+    import.meta.env.PUBLIC_API_URL ||
+    (typeof process !== "undefined" ? process.env.PUBLIC_API_URL : undefined) ||
+    "https://api.amberlydigital.com/api/v1";
 
-export const GET: APIRoute = async () => {
-  return new Response(JSON.stringify(consultations), {
-    status: 200,
-    headers: { "Content-Type": "application/json" },
-  });
+  const localApiUrl =
+    env?.PUBLIC_LOCAL_API_URL ||
+    import.meta.env.PUBLIC_LOCAL_API_URL ||
+    (typeof process !== "undefined" ? process.env.PUBLIC_LOCAL_API_URL : undefined) ||
+    "http://localhost:8765/api/v1";
+
+  const host = context.request.headers.get("host") || "";
+  const isLocal = host.includes("localhost") || host.includes("127.0.0.1");
+  return isLocal && localApiUrl ? localApiUrl : publicApiUrl;
+}
+
+export const GET: APIRoute = async (context) => {
+  const rl = await checkRateLimit(context, { prefix: "admin_consultations", limit: 60, windowSeconds: 60 });
+  if (!rl.allowed) return rateLimitExceededResponse(rl);
+
+  const { isAuthorized, adminSecret, backendUrl } = getAdminAuth(context);
+  if (!isAuthorized) {
+    return unauthorizedResponse();
+  }
+
+  try {
+    const res = await fetch(`${backendUrl}/consultations`, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        "x-admin-key": adminSecret,
+        Authorization: `Bearer ${adminSecret}`,
+      },
+    });
+    const data = await res.json();
+    return new Response(JSON.stringify(data.data ?? data), {
+      status: res.status,
+      headers: { "Content-Type": "application/json" },
+    });
+  } catch (err: any) {
+    return new Response(
+      JSON.stringify({ error: err?.message || "Failed to fetch consultations." }),
+      { status: 502, headers: { "Content-Type": "application/json" } }
+    );
+  }
 };
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async (context) => {
+  const rl = await checkRateLimit(context, { prefix: "consultations", limit: 5, windowSeconds: 900 });
+  if (!rl.allowed) return rateLimitExceededResponse(rl);
+
   try {
-    const { businessName, phone, email, contactName, interestedService, message, bookingDate, bookingTime } = await request.json();
+    const body = (await context.request.json()) as Partial<ConsultationPayload>;
+    const businessName = (body.businessName || "").trim();
+    const email = (body.email || "").trim();
+    const contactName = (body.contactName || "").trim();
+    const interestedService = (body.interestedService || "").trim();
+    const phone = (body.phone || "").trim();
+    const message = (body.message || "").trim();
+    const bookingDate = (body.bookingDate || "").trim();
+    const bookingTime = (body.bookingTime || "").trim();
 
     if (!businessName || !email || !contactName || !interestedService) {
       return new Response(
-        JSON.stringify({ error: "Missing required booking details (Business Name, Email, Contact Name, Interested Service)." }),
+        JSON.stringify({
+          error:
+            "Missing required booking details (Business Name, Email, Contact Name, Interested Service).",
+        }),
         { status: 400, headers: { "Content-Type": "application/json" } }
       );
     }
 
-    // Send notification to Slack
-    const webhookUrl = import.meta.env.SLACK_WEBHOOK_URL;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return new Response(
+        JSON.stringify({ error: "Please provide a valid email address." }),
+        { status: 400, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    const env = (context.locals as any).runtime?.env;
+    const backendUrl = resolveBackendUrl(context);
+    let persistedRecord: any = null;
+    let dbError: string | null = null;
+
+    // 1. Persist to FastAPI + PostgreSQL
+    try {
+      const dbRes = await fetch(`${backendUrl}/consultations`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for":
+            context.request.headers.get("cf-connecting-ip") ||
+            context.request.headers.get("x-forwarded-for") ||
+            "",
+        },
+        body: JSON.stringify({
+          contact_name: contactName,
+          email,
+          business_name: businessName,
+          phone: phone || null,
+          interested_service: interestedService,
+          message: message || null,
+          booking_date: bookingDate || null,
+          booking_time: bookingTime || null,
+        }),
+      });
+      if (dbRes.ok) {
+        const json = await dbRes.json();
+        persistedRecord = json.data ?? json;
+      } else {
+        dbError = `Backend responded with ${dbRes.status}`;
+      }
+    } catch (err: any) {
+      dbError = err?.message || "Backend unavailable";
+    }
+
+    // 2. Send Slack notification
+    let slackNotified = false;
+    const webhookUrl =
+      env?.SLACK_WEBHOOK_URL ||
+      import.meta.env.SLACK_WEBHOOK_URL ||
+      (typeof process !== "undefined" ? process.env.SLACK_WEBHOOK_URL : undefined);
+
     if (webhookUrl) {
       const slackPayload = {
-        text: `🚨 *New Strategy Call Booking!* 🚨\n\n` +
-              `• *Contact Name:* ${contactName}\n` +
-              `• *Email:* ${email}\n` +
-              `• *Business Name:* ${businessName}\n` +
-              `• *Service Interested In:* ${interestedService}\n` +
-              `• *Message:* ${message || "N/A"}\n` +
-              `• *Preferred Date/Time:* ${bookingDate || "N/A"} at ${bookingTime || "N/A"}`
+        text:
+          `🚨 *New Strategy Call Booking!* 🚨\n\n` +
+          `• *Contact Name:* ${contactName}\n` +
+          `• *Email:* ${email}\n` +
+          `• *Business Name:* ${businessName}\n` +
+          `• *Service Interested In:* ${interestedService}\n` +
+          `• *Message:* ${message || "N/A"}\n` +
+          `• *Preferred Date/Time:* ${bookingDate || "N/A"} at ${bookingTime || "N/A"}\n` +
+          `• *DB Persisted:* ${persistedRecord ? "Yes" : `No (${dbError})`}`,
       };
-
       try {
-        await fetch(webhookUrl, {
+        const slackRes = await fetch(webhookUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(slackPayload)
+          body: JSON.stringify(slackPayload),
         });
+        slackNotified = slackRes.ok;
       } catch (slackErr) {
         console.error("Failed to send notification to Slack:", slackErr);
       }
-    } else {
-      console.warn("WARNING: SLACK_WEBHOOK_URL is not defined in environment variables!");
     }
 
-    const newBooking: ConsultationBooking = {
-      id: `book-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      businessName,
-      phone,
-      email,
-      contactName,
-      interestedService,
-      message: message || "",
-      bookingDate: bookingDate || "",
-      bookingTime: bookingTime || "",
-      createdAt: new Date().toLocaleDateString("en-US"),
-      status: "Confirmed"
-    };
+    if (!persistedRecord && !slackNotified) {
+      return new Response(
+        JSON.stringify({
+          error:
+            "Unable to save your request right now. Please email hello@amberlydigital.com directly.",
+        }),
+        { status: 502, headers: { "Content-Type": "application/json" } }
+      );
+    }
 
-    consultations.unshift(newBooking);
-    return new Response(JSON.stringify(newBooking), {
-      status: 201,
-      headers: { "Content-Type": "application/json" },
-    });
+    return new Response(
+      JSON.stringify({
+        id: persistedRecord?.id || `book-${Date.now()}`,
+        businessName,
+        phone,
+        email,
+        contactName,
+        interestedService,
+        message,
+        bookingDate,
+        bookingTime,
+        status: persistedRecord?.status || "Confirmed",
+        persisted: Boolean(persistedRecord),
+      }),
+      { status: 201, headers: { "Content-Type": "application/json" } }
+    );
   } catch (err: any) {
     console.error("Error creating consultation booking:", err);
     return new Response(

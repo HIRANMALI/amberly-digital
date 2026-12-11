@@ -19,8 +19,10 @@ def parse_duration(duration_str: str) -> timedelta:
     
     raise ValueError(f"Unsupported duration unit: {unit}")
 
-SECRET_KEY = os.environ.get("JWT_SECRET", "super-secret-fallback-key")
-REFRESH_SECRET_KEY = os.environ.get("JWT_REFRESH_SECRET", "super-secret-refresh-fallback-key")
+SECRET_KEY = os.environ.get("JWT_SECRET", "").strip()
+REFRESH_SECRET_KEY = os.environ.get("JWT_REFRESH_SECRET", "").strip()
+if not SECRET_KEY or not REFRESH_SECRET_KEY:
+    raise RuntimeError("JWT_SECRET and JWT_REFRESH_SECRET environment variables must be set.")
 ALGORITHM = os.environ.get("JWT_ALGORITHM", "HS256")
 ACCESS_TOKEN_EXPIRE = parse_duration(os.environ.get("JWT_EXPIRY", "1h"))
 REFRESH_TOKEN_EXPIRE = parse_duration(os.environ.get("JWT_REFRESH_EXPIRY", "7d"))

@@ -125,6 +125,14 @@ const ringgApiKey = import.meta.env.PUBLIC_RINGG_API_KEY;
       gtag("js", new Date());
 
       gtag("config", "G-9RVKRYLSBV");
+
+      window.trackAmberlyEvent = function (eventName, params) {
+        try {
+          if (typeof window.gtag === "function") {
+            window.gtag("event", eventName, params || {});
+          }
+        } catch (e) {}
+      };
     </script>
 
     <!-- Warm up hosted backend (Render spin-up) and sync user session on load -->
@@ -175,12 +183,12 @@ const ringgApiKey = import.meta.env.PUBLIC_RINGG_API_KEY;
   >
     <slot />
 
-    <!-- Smooth Scroll-Reveal script -->
+    <!-- Smooth Scroll-Reveal script + declarative GA4 click tracking -->
     <script is:inline>
       document.addEventListener("DOMContentLoaded", () => {
         const observerOptions = {
           root: null,
-          rootMargin: "0px 0px -10% 0px", // Trigger when 10% of element is in view
+          rootMargin: "0px 0px -10% 0px",
           threshold: 0.05
         };
 
@@ -188,14 +196,27 @@ const ringgApiKey = import.meta.env.PUBLIC_RINGG_API_KEY;
           entries.forEach(entry => {
             if (entry.isIntersecting) {
               entry.target.classList.add("reveal-active");
-              // Remove observation after reveal
               observer.unobserve(entry.target);
             }
           });
         }, observerOptions);
 
-        const revealElements = document.querySelectorAll("header, section, .scroll-reveal");
+        const revealElements = document.querySelectorAll(".scroll-reveal");
         revealElements.forEach(el => observer.observe(el));
+
+        document.addEventListener("click", (event) => {
+          const target = event.target && event.target.closest ? event.target.closest("[data-ga-event]") : null;
+          if (!target) return;
+          const eventName = target.getAttribute("data-ga-event");
+          if (!eventName) return;
+          const label = target.getAttribute("data-ga-label") || "";
+          if (typeof window.trackAmberlyEvent === "function") {
+            window.trackAmberlyEvent(eventName, {
+              event_label: label,
+              page_path: window.location.pathname,
+            });
+          }
+        });
       });
     </script>
 

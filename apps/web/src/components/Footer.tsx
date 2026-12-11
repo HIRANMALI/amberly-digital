@@ -285,11 +285,11 @@ export function Footer() {
           <p>© {new Date().getFullYear()} Amberly Digital. All rights reserved.</p>
 
           <div className="flex items-center gap-6 font-medium text-[11px]">
-            <a href="/#faq" className="hover:text-slate-300 transition-colors">
+            <a href="/privacy-policy" className="hover:text-slate-300 transition-colors">
               Privacy & Data Policy
             </a>
             <span className="text-slate-800">•</span>
-            <a href="/#faq" className="hover:text-slate-300 transition-colors">
+            <a href="/terms#ip-ownership" className="hover:text-slate-300 transition-colors">
               IP & Code Ownership
             </a>
           </div>

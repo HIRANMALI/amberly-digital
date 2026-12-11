@@ -168,6 +168,7 @@ const qualityTiers = [
         id="showcase-video-desktop"
         class="hidden md:block absolute inset-0 w-full h-full object-cover z-0"
         src="/videos/video-gen-desktop-video.mp4"
+        poster="/images/film-vfx.png"
         autoplay
         loop
         muted
@@ -179,6 +180,7 @@ const qualityTiers = [
         id="showcase-video-mobile"
         class="md:hidden absolute inset-0 w-full h-full object-cover z-0"
         src="/videos/video-gen-mobile-video.mp4"
+        poster="/images/film-vfx.png"
         autoplay
         loop
         muted
@@ -213,20 +215,65 @@ const qualityTiers = [
           Watermark-free 720p, 1080p, or 2K MP4 videos from text prompts or keyframe images.
         </p>
 
+        {/* Interactive Quick-Try Prompt Bar */}
+        <form
+          id="hero-video-prompt-form"
+          action="/ai-studio"
+          method="get"
+          class="max-w-2xl mx-auto pt-2"
+        >
+          <input type="hidden" name="mode" value="t2v" />
+          <div class="flex flex-col sm:flex-row items-stretch gap-2 p-2 rounded-2xl bg-slate-950/85 border-2 border-white/30 backdrop-blur-md shadow-2xl">
+            <input
+              id="hero-video-prompt-input"
+              type="text"
+              name="prompt"
+              placeholder="Describe your video scene (e.g. Cinematic orbit around a luxury watch)..."
+              class="flex-1 bg-transparent text-white placeholder:text-slate-400 text-xs sm:text-sm font-medium px-3.5 py-2.5 focus:outline-none"
+            />
+            <button
+              type="submit"
+              data-ga-event="studio_prompt_interact"
+              data-ga-label="video_hero_prompt_submit"
+              class="bg-amber-500 hover:bg-[#f7ab1a] text-slate-950 font-black py-3 px-6 rounded-xl text-xs tracking-widest uppercase transition-all flex items-center justify-center gap-2 border-2 border-slate-950 whitespace-nowrap cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 shrink-0 fill-slate-950" />
+              <span>Generate Video</span>
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center justify-center gap-2 mt-3">
+            {samplePrompts.map((item) => (
+              <button
+                type="button"
+                data-fill-prompt={item.prompt}
+                data-ga-event="studio_prompt_interact"
+                data-ga-label={`video_hero_chip_${item.title}`}
+                class="px-3 py-1 rounded-full bg-slate-950/70 hover:bg-slate-900 border border-white/25 text-[11px] font-semibold text-slate-200 hover:text-amber-300 transition-colors cursor-pointer"
+              >
+                ✨ {item.title}
+              </button>
+            ))}
+          </div>
+        </form>
+
         {/* Primary & Secondary CTAs */}
         <div
           class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5 pt-1 max-w-lg mx-auto"
         >
           <a
             href="/ai-studio?mode=t2v"
-            class="bg-amber-500 hover:bg-[#f7ab1a] text-slate-950 font-black py-4 px-7 rounded-none text-xs tracking-widest uppercase transition-all shadow-[4px_4px_0px_0px_rgba(255,255,255,1)] hover:translate-x-[1px] hover:translate-y-[1px] flex items-center justify-center gap-2 border-2 border-slate-950 whitespace-nowrap"
+            data-ga-event="studio_cta_click"
+            data-ga-label="video_hero_start_free"
+            class="bg-amber-500 hover:bg-[#f7ab1a] text-slate-950 font-black py-3.5 px-7 rounded-none text-xs tracking-widest uppercase transition-all shadow-[4px_4px_0px_0px_rgba(255,255,255,1)] hover:translate-x-[1px] hover:translate-y-[1px] flex items-center justify-center gap-2 border-2 border-slate-950 whitespace-nowrap"
           >
             <UserPlus className="w-4 h-4 shrink-0" />
             <span>Start Free (30 Credits)</span>
           </a>
           <a
             href="/ai-studio?mode=i2v"
-            class="bg-slate-950/80 hover:bg-slate-950 text-white font-black py-4 px-6 rounded-none text-xs tracking-widest uppercase transition-all shadow-[4px_4px_0px_0px_rgba(245,158,11,1)] hover:translate-x-[1px] hover:translate-y-[1px] flex items-center justify-center gap-2 border-2 border-white/80 backdrop-blur-xs whitespace-nowrap"
+            data-ga-event="studio_cta_click"
+            data-ga-label="video_hero_animate_image"
+            class="bg-slate-950/80 hover:bg-slate-950 text-white font-black py-3.5 px-6 rounded-none text-xs tracking-widest uppercase transition-all shadow-[4px_4px_0px_0px_rgba(245,158,11,1)] hover:translate-x-[1px] hover:translate-y-[1px] flex items-center justify-center gap-2 border-2 border-white/80 backdrop-blur-xs whitespace-nowrap"
           >
             <Play className="w-4 h-4 shrink-0" />
             <span>Animate Image</span>
@@ -536,7 +583,9 @@ const qualityTiers = [
                   <span>{item.bestFor}</span>
                 </span>
                 <a
-                  href={item.href}
+                  href={`${item.href}&prompt=${encodeURIComponent(item.prompt)}`}
+                  data-ga-event="studio_prompt_interact"
+                  data-ga-label={`video_template_${item.title}`}
                   class="text-[11px] font-black uppercase tracking-wider text-slate-950 hover:text-amber-600 shrink-0"
                 >
                   Try →
@@ -706,6 +755,18 @@ const qualityTiers = [
       if (mq.addEventListener) {
         mq.addEventListener("change", handleViewportChange);
       }
+
+      var promptInput = document.getElementById("hero-video-prompt-input");
+      var promptButtons = document.querySelectorAll("[data-fill-prompt]");
+      promptButtons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var text = btn.getAttribute("data-fill-prompt") || "";
+          if (promptInput) {
+            promptInput.value = text;
+            promptInput.focus();
+          }
+        });
+      });
     })();
   </script>
 

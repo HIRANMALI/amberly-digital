@@ -1,0 +1,64 @@
+---
+export const prerender = true;
+
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Navbar from "@/components/Navbar.astro";
+import { Footer } from "@/components/Footer";
+---
+
+<BaseLayout
+  title="Privacy & Data Policy | Amberly Digital"
+  description="How Amberly Digital collects, processes, and protects your account, AI Studio, and strategy call booking information."
+>
+  <Navbar />
+
+  <main class="bg-white flex-1">
+    <header class="border-b-2 border-slate-950 py-14 bg-slate-50">
+      <div class="max-w-3xl mx-auto px-6">
+        <span class="inline-block text-[10px] font-mono font-black px-2.5 py-0.5 border border-amber-500 bg-amber-100 text-amber-900 uppercase tracking-widest mb-4">
+          Legal &amp; Compliance
+        </span>
+        <h1 class="text-3xl sm:text-5xl font-black font-display text-slate-950 uppercase tracking-tight leading-tight">
+          Privacy &amp; Data Policy
+        </h1>
+        <p class="text-xs font-mono text-slate-500 mt-4">
+          Effective Date: December 2026 · Contact: hello@amberlydigital.com
+        </p>
+      </div>
+    </header>
+
+    <section class="py-14 border-b-2 border-slate-950">
+      <div class="max-w-3xl mx-auto px-6 blog-content">
+        <h3>1. Information We Collect</h3>
+        <p>
+          When you sign in to Amber AI Studio or the Voice AI Assistant via Google OAuth, we collect your name, email address, Google account identifier, and profile picture. When you submit a discovery call request, we collect the contact details, business name, and project notes you provide.
+        </p>
+
+        <h3>2. How We Use Your Data</h3>
+        <ul>
+          <li><strong>Authentication &amp; Credits:</strong> To manage your workspace session, credit wallet, and generation history.</li>
+          <li><strong>AI Processing:</strong> Prompts and uploaded reference media are sent to our AI generation and content-moderation providers strictly to fulfill your request.</li>
+          <li><strong>Consultations:</strong> Booking inquiries are stored in our database and routed to our team so we can respond within 12 hours.</li>
+          <li><strong>Analytics:</strong> We use Google Analytics (GA4) to understand aggregate site traffic and improve performance.</li>
+        </ul>
+
+        <h3>3. Private Client Data &amp; Model Training</h3>
+        <p>
+          For custom AI development, RAG systems, and enterprise automations, proprietary client data is kept isolated and is never used to train public third-party foundation models.
+        </p>
+
+        <h3>4. Cookies &amp; Session Storage</h3>
+        <p>
+          We use secure HttpOnly cookies (<code>access_token</code>, <code>refresh_token</code>) to keep you authenticated across requests, along with non-sensitive display caches in browser storage.
+        </p>
+
+        <h3>5. Contact &amp; Data Requests</h3>
+        <p>
+          To request access, correction, or deletion of your account data, email <a href="mailto:hello@amberlydigital.com" class="text-amber-700 font-bold underline">hello@amberlydigital.com</a>.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <Footer client:visible />
+</BaseLayout>
