@@ -14,6 +14,7 @@ class UserRead(UserBase):
     id: uuid.UUID
     email: str
     role: UserRole
+    source_brand: str = "amberlydigital"
     plan: str = "free"
     plan_status: str = "active"
     plan_interval: str | None = None

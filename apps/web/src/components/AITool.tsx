@@ -30,9 +30,11 @@ import {
   Footprints,
   Camera,
   Wind,
-  Clapperboard
+  Clapperboard,
+  Shirt
 } from 'lucide-react';
 import { PricingPlans } from './PricingPlans';
+import { ClothingPhotoshootStudio, type ClothingWorkflow, type SessionShot } from './ClothingPhotoshootStudio';
 import { trackEvent } from '@/lib/analytics';
 
 const STUDIO_DRAFT_STORAGE_KEY = 'amberly_pending_studio_draft';
@@ -99,6 +101,13 @@ const getResolutionIcon = (value: string) => {
 };
 
 const TASKS_BATCH_SIZE = 10;
+const MAX_IMAGE_REFERENCES = 5;
+
+interface ImageReferenceItem {
+  id: string;
+  file: File;
+  preview: string;
+}
 
 const CreditIcon = ({ className = 'w-3.5 h-3.5' }: { className?: string }) => (
   <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
@@ -154,7 +163,7 @@ function checkPromptSafety(text: string): string | null {
   return null;
 }
 
-type StudioKey = 'image' | 'video';
+type StudioKey = 'image' | 'clothing' | 'video';
 
 interface StudioJobState {
   isSubmitting: boolean;
@@ -188,7 +197,13 @@ const createInitialStudioJobState = (): StudioJobState => ({
 
 function isImageTask(t: any): boolean {
   const taskTypeLower = (t?.task_type || '').toLowerCase();
-  return taskTypeLower.includes('image') || taskTypeLower.includes('i2i');
+  return (
+    taskTypeLower.includes('image') ||
+    taskTypeLower.includes('i2i') ||
+    taskTypeLower.includes('clothing') ||
+    taskTypeLower.includes('photoshoot') ||
+    taskTypeLower.includes('garment')
+  );
 }
 
 export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: string }) => {
@@ -229,7 +244,9 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     }
     return false;
   });
-  const [mode, setMode] = useState<'i2i' | 't2v' | 'i2v'>('i2i');
+  const [mode, setMode] = useState<'i2i' | 'clothing' | 't2v' | 'i2v'>('i2i');
+  const [clothingWorkflow, setClothingWorkflow] = useState<ClothingWorkflow>('flat_lay_to_model');
+  const [clothingSessionShots, setClothingSessionShots] = useState<SessionShot[]>([]);
   const [prompts, setPrompts] = useState<Record<'i2i' | 't2v' | 'i2v', string>>({
     i2i: '',
     t2v: '',
@@ -246,11 +263,16 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     i2v: null
   });
 
-  const prompt = prompts[mode] || '';
-  const setPrompt = (val: string) => setPrompts(prev => ({ ...prev, [mode]: val }));
+  const promptModeKey: 'i2i' | 't2v' | 'i2v' = mode === 'clothing' ? 'i2i' : mode;
+  const prompt = prompts[promptModeKey] || '';
+  const setPrompt = (val: string) => setPrompts(prev => ({ ...prev, [promptModeKey]: val }));
 
-  const imageFile = imageFiles[mode] || null;
-  const imagePreview = imagePreviews[mode] || null;
+  const imageFile = imageFiles[promptModeKey] || null;
+  const imagePreview = imagePreviews[promptModeKey] || null;
+
+  const [refImages, setRefImages] = useState<ImageReferenceItem[]>([]);
+  const refImagesRef = useRef<ImageReferenceItem[]>(refImages);
+  refImagesRef.current = refImages;
 
   const [endImageFile, setEndImageFile] = useState<File | null>(null);
   const [endImagePreview, setEndImagePreview] = useState<string | null>(null);
@@ -263,12 +285,13 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
   
   const [studioStates, setStudioStates] = useState<Record<StudioKey, StudioJobState>>({
     image: createInitialStudioJobState(),
+    clothing: createInitialStudioJobState(),
     video: createInitialStudioJobState(),
   });
   const studioStatesRef = useRef(studioStates);
   studioStatesRef.current = studioStates;
 
-  const activeStudio: StudioKey = mode === 'i2i' ? 'image' : 'video';
+  const activeStudio: StudioKey = mode === 'i2i' ? 'image' : mode === 'clothing' ? 'clothing' : 'video';
   const activeState = studioStates[activeStudio];
   const {
     isSubmitting,
@@ -311,6 +334,10 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     setImagePreviews((prev) => {
       if (prev.i2i) URL.revokeObjectURL(prev.i2i);
       return { ...prev, i2i: null };
+    });
+    setRefImages((prev) => {
+      prev.forEach((item) => URL.revokeObjectURL(item.preview));
+      return [];
     });
   }, []);
 
@@ -360,7 +387,13 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
   const tasksList = tasksByTab[historyTab];
   const hasMoreTasks = hasMoreByTab[historyTab];
   const isLoadingTasks = loadingTab === historyTab;
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('mode') === 'clothing') return false;
+    }
+    return true;
+  });
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [view, setView] = useState<'studio' | 'history'>(() => {
     if (typeof window !== 'undefined') {
@@ -380,10 +413,10 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
   const viewportRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const [isVideoWsConnected, setIsVideoWsConnected] = useState(false);
-  const submitAbortRef = useRef<Record<StudioKey, AbortController | null>>({ image: null, video: null });
-  const preDispatchTimerRef = useRef<Record<StudioKey, ReturnType<typeof setTimeout> | null>>({ image: null, video: null });
-  const pendingTaskIdRef = useRef<Record<StudioKey, string | null>>({ image: null, video: null });
-  const generationRunIdRef = useRef<Record<StudioKey, number>>({ image: 0, video: 0 });
+  const submitAbortRef = useRef<Record<StudioKey, AbortController | null>>({ image: null, clothing: null, video: null });
+  const preDispatchTimerRef = useRef<Record<StudioKey, ReturnType<typeof setTimeout> | null>>({ image: null, clothing: null, video: null });
+  const pendingTaskIdRef = useRef<Record<StudioKey, string | null>>({ image: null, clothing: null, video: null });
+  const generationRunIdRef = useRef<Record<StudioKey, number>>({ image: 0, clothing: 0, video: 0 });
   const startFrameInputRef = useRef<HTMLInputElement>(null);
   const endFrameInputRef = useRef<HTMLInputElement>(null);
   const promptTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -395,11 +428,13 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
   const [showQualityDropdown, setShowQualityDropdown] = useState(false);
   const [showModelDropdown, setShowModelDropdown] = useState(false);
   const [showFrameMenu, setShowFrameMenu] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
   const resolutionDropdownRef = useRef<HTMLDivElement>(null);
   const durationDropdownRef = useRef<HTMLDivElement>(null);
   const qualityDropdownRef = useRef<HTMLDivElement>(null);
   const modelDropdownRef = useRef<HTMLDivElement>(null);
   const frameMenuRef = useRef<HTMLDivElement>(null);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (event: PointerEvent) => {
@@ -419,24 +454,28 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       if (frameMenuRef.current && !frameMenuRef.current.contains(target)) {
         setShowFrameMenu(false);
       }
+      if (profileMenuRef.current && !profileMenuRef.current.contains(target)) {
+        setShowProfileMenu(false);
+      }
     };
     document.addEventListener("pointerdown", handleClickOutside);
     return () => document.removeEventListener("pointerdown", handleClickOutside);
   }, []);
 
-  // Sync credit balance in the Navbar whenever quota updates
+  // Sync credit balance & auth state in the Navbar whenever quota or user updates
   useEffect(() => {
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent('creditsUpdated', {
           detail: {
+            isAuthenticated: Boolean(user),
             plan: quota?.plan || 'free',
-            totalCredits: quota ? (quota.credits ?? quota.total_credits ?? 0) : 30,
+            totalCredits: quota ? (quota.credits ?? quota.total_credits ?? 0) : 50,
           },
         })
       );
     }
-  }, [quota]);
+  }, [quota, user]);
 
   const isProUser = quota?.plan === 'pro';
 
@@ -554,25 +593,44 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     // Check URL for auth_error, mode, and prefilled prompt
     const params = new URLSearchParams(window.location.search);
     const modeParam = params.get('mode');
+    const workflowParam = params.get('workflow');
     const promptParam = params.get('prompt');
-    const resolvedMode: 'i2i' | 't2v' | 'i2v' =
-      modeParam === 't2v' || modeParam === 'i2v' || modeParam === 'i2i' ? modeParam : 'i2i';
-    const initialStudio: StudioKey = resolvedMode === 't2v' || resolvedMode === 'i2v' ? 'video' : 'image';
-    if (modeParam === 't2v' || modeParam === 'i2v' || modeParam === 'i2i') {
+    const resolvedMode: 'i2i' | 'clothing' | 't2v' | 'i2v' =
+      modeParam === 't2v' || modeParam === 'i2v' || modeParam === 'i2i' || modeParam === 'clothing'
+        ? modeParam
+        : 'i2i';
+    const initialStudio: StudioKey =
+      resolvedMode === 't2v' || resolvedMode === 'i2v'
+        ? 'video'
+        : resolvedMode === 'clothing'
+          ? 'clothing'
+          : 'image';
+    if (modeParam === 't2v' || modeParam === 'i2v' || modeParam === 'i2i' || modeParam === 'clothing') {
       setMode(resolvedMode);
     }
+    if (
+      workflowParam === 'flat_lay_to_model' ||
+      workflowParam === 'ghost_mannequin' ||
+      workflowParam === 'backdrop_cleanup'
+    ) {
+      setClothingWorkflow(workflowParam);
+    }
 
-    if (promptParam && promptParam.trim()) {
+    if (promptParam && promptParam.trim() && resolvedMode !== 'clothing') {
       setPrompts((prev) => ({ ...prev, [resolvedMode]: promptParam.trim() }));
       trackEvent('studio_prompt_interact', { source: 'url_prefill', mode: resolvedMode });
-    } else {
+    } else if (resolvedMode !== 'clothing') {
       try {
         const rawDraft = sessionStorage.getItem(STUDIO_DRAFT_STORAGE_KEY);
         if (rawDraft) {
           const draft = JSON.parse(rawDraft);
           if (draft && typeof draft.prompt === 'string' && draft.prompt.trim()) {
             const draftMode: 'i2i' | 't2v' | 'i2v' =
-              draft.mode === 't2v' || draft.mode === 'i2v' || draft.mode === 'i2i' ? draft.mode : resolvedMode;
+              draft.mode === 't2v' || draft.mode === 'i2v' || draft.mode === 'i2i'
+                ? draft.mode
+                : resolvedMode === 't2v' || resolvedMode === 'i2v'
+                  ? resolvedMode
+                  : 'i2i';
             setMode(draftMode);
             setPrompts((prev) => ({ ...prev, [draftMode]: draft.prompt }));
             if (draft.resolution) setResolution(draft.resolution);
@@ -683,7 +741,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
 
     return () => {
       if (wsRef.current) wsRef.current.close();
-      (['image', 'video'] as const).forEach((k) => {
+      (['image', 'clothing', 'video'] as const).forEach((k) => {
         if (preDispatchTimerRef.current[k]) clearTimeout(preDispatchTimerRef.current[k]!);
         if (submitAbortRef.current[k]) submitAbortRef.current[k]!.abort();
       });
@@ -705,15 +763,16 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       : new File([rawFile], `pasted-image-${Date.now()}.png`, {
           type: rawFile.type || 'image/png',
         });
+    const isVideo = mode === 't2v' || mode === 'i2v';
     const targetSlot =
       slot === 'auto'
-        ? mode !== 'i2i' && imageFiles[mode] && !endImageFile
+        ? isVideo && imageFiles[promptModeKey] && !endImageFile
           ? 'end'
           : 'primary'
         : slot;
 
-    if (targetSlot === 'end' && mode !== 'i2i') {
-      if (!imageFiles[mode]) {
+    if (targetSlot === 'end' && isVideo) {
+      if (!imageFiles[promptModeKey]) {
         setErrorMsg("Please upload a First Frame before adding a Last Frame.");
         return;
       }
@@ -728,34 +787,77 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     }
 
     const nextPreviewUrl = URL.createObjectURL(file);
-    setImageFiles((prev) => ({ ...prev, [mode]: file }));
+    setImageFiles((prev) => ({ ...prev, [promptModeKey]: file }));
     setImagePreviews((prev) => {
-      if (prev[mode]) URL.revokeObjectURL(prev[mode]!);
-      return { ...prev, [mode]: nextPreviewUrl };
+      if (prev[promptModeKey]) URL.revokeObjectURL(prev[promptModeKey]!);
+      return { ...prev, [promptModeKey]: nextPreviewUrl };
     });
     setErrorMsg(null);
-  }, [mode, imageFiles, endImageFile]);
+  }, [mode, promptModeKey, imageFiles, endImageFile, setErrorMsg]);
+
+  const attachReferenceImages = useCallback((rawFiles: File[]) => {
+    const imageOnly = rawFiles.filter((f) => !f.type || f.type.startsWith('image/'));
+    if (imageOnly.length === 0) return;
+
+    const currentCount = refImagesRef.current.length;
+    const remaining = MAX_IMAGE_REFERENCES - currentCount;
+    if (remaining <= 0) {
+      setErrorMsg(`You can attach up to ${MAX_IMAGE_REFERENCES} reference images.`);
+      return;
+    }
+
+    const accepted = imageOnly.slice(0, remaining);
+    if (imageOnly.length > remaining) {
+      setErrorMsg(
+        `You can attach up to ${MAX_IMAGE_REFERENCES} reference images. Added ${accepted.length} of ${imageOnly.length}.`
+      );
+    } else {
+      setErrorMsg(null);
+    }
+
+    const nextItems: ImageReferenceItem[] = accepted.map((rawFile, idx) => {
+      const file = rawFile.name
+        ? rawFile
+        : new File([rawFile], `pasted-image-${Date.now()}-${idx}.png`, {
+            type: rawFile.type || 'image/png',
+          });
+      return {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${idx}`,
+        file,
+        preview: URL.createObjectURL(file),
+      };
+    });
+
+    setRefImages((prev) => [...prev, ...nextItems]);
+  }, [setErrorMsg]);
 
   const handleClipboardImagePaste = useCallback((clipboardData: DataTransfer | null): boolean => {
     if (!clipboardData) return false;
     const items = clipboardData.items ? Array.from(clipboardData.items) : [];
+    const pastedImages: File[] = [];
     for (const item of items) {
       if (item.kind === 'file' && item.type.startsWith('image/')) {
         const file = item.getAsFile();
-        if (file) {
-          attachImageFile(file, 'auto');
-          return true;
-        }
+        if (file) pastedImages.push(file);
       }
     }
-    const files = clipboardData.files ? Array.from(clipboardData.files) : [];
-    const imageClipboardFile = files.find((f) => f.type.startsWith('image/'));
-    if (imageClipboardFile) {
-      attachImageFile(imageClipboardFile, 'auto');
+    if (pastedImages.length === 0) {
+      const files = clipboardData.files ? Array.from(clipboardData.files) : [];
+      for (const f of files) {
+        if (f.type.startsWith('image/')) pastedImages.push(f);
+      }
+    }
+    if (pastedImages.length === 0) return false;
+
+    if (mode === 'clothing') return false;
+    if (mode === 'i2i') {
+      attachReferenceImages(pastedImages);
       return true;
     }
-    return false;
-  }, [attachImageFile]);
+
+    attachImageFile(pastedImages[0], 'auto');
+    return true;
+  }, [mode, attachImageFile, attachReferenceImages]);
 
   // Allow pasting screenshots / copied images anywhere on the Studio view
   useEffect(() => {
@@ -787,13 +889,36 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     } else if (isPromptExpanded && !prompt.includes('\n') && prompt.length < 32 && nextHeight <= 40) {
       setIsPromptExpanded(false);
     }
-  }, [prompt, mode, isPromptExpanded, imagePreview, endImagePreview]);
+  }, [prompt, mode, isPromptExpanded, imagePreview, endImagePreview, refImages.length]);
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      attachImageFile(e.target.files[0], 'primary');
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    if (files.length > 0) {
+      if (mode === 'clothing') return false;
+    if (mode === 'i2i') {
+        attachReferenceImages(files);
+      } else {
+        attachImageFile(files[0], 'primary');
+      }
     }
     e.target.value = '';
+  };
+
+  const removeRefImage = (id: string) => {
+    setRefImages((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target) URL.revokeObjectURL(target.preview);
+      return prev.filter((item) => item.id !== id);
+    });
+    setErrorMsg(null);
+  };
+
+  const clearAllRefImages = () => {
+    setRefImages((prev) => {
+      prev.forEach((item) => URL.revokeObjectURL(item.preview));
+      return [];
+    });
+    setErrorMsg(null);
   };
 
   const openLocalImagePreview = (url: string, title: string) => {
@@ -808,13 +933,13 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
   };
 
   const removeImage = () => {
-    setImageFiles(prev => ({ ...prev, [mode]: null }));
+    setImageFiles(prev => ({ ...prev, [promptModeKey]: null }));
     setImagePreviews(prev => {
-      if (prev[mode]) URL.revokeObjectURL(prev[mode]!);
-      return { ...prev, [mode]: null };
+      if (prev[promptModeKey]) URL.revokeObjectURL(prev[promptModeKey]!);
+      return { ...prev, [promptModeKey]: null };
     });
     // Never allow an orphaned Last Frame without a First Frame in video mode
-    if (mode !== 'i2i') {
+    if (isVideoMode) {
       setEndImageFile(null);
       setEndImagePreview(prev => {
         if (prev) URL.revokeObjectURL(prev);
@@ -1264,9 +1389,10 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
 
     const form = new FormData();
     const isKeyframeVideo = submitMode !== 'i2i' && Boolean(imageFile && endImageFile);
+    const hasRefImages = submitMode === 'i2i' ? refImages.length > 0 : Boolean(imageFile);
     const requestMode =
       submitMode === 'i2i'
-        ? imageFile
+        ? hasRefImages
           ? 'i2i'
           : 't2i'
         : isKeyframeVideo
@@ -1292,9 +1418,15 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     form.append('aspect', aspectVal);
     form.append('ratio', aspectVal);
     form.append('client_task_id', clientTaskId);
-    if (imageFile) form.append('reference_image', imageFile);
-    if (isKeyframeVideo && endImageFile) {
-      form.append('end_frame_image', endImageFile);
+    if (submitMode === 'i2i') {
+      refImages.slice(0, MAX_IMAGE_REFERENCES).forEach((item) => {
+        form.append('reference_images', item.file);
+      });
+    } else {
+      if (imageFile) form.append('reference_image', imageFile);
+      if (isKeyframeVideo && endImageFile) {
+        form.append('end_frame_image', endImageFile);
+      }
     }
     if (submitMode !== 'i2i') {
       form.append('video_model', videoModel);
@@ -1657,8 +1789,33 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     { id: 'i2v', name: 'Video Generation', shortName: 'Video Generation', icon: Play, hoverText: 'Animate a reference image into video' }
   ];
 
+  const handleAnimateClothingToVideo = useCallback(async (targetImageUrl: string, promptHint: string) => {
+    try {
+      const fetchUrl = targetImageUrl.startsWith('data:')
+        ? targetImageUrl
+        : `/api/download?url=${encodeURIComponent(targetImageUrl)}`;
+      const res = await fetch(fetchUrl);
+      const blob = await res.blob();
+      const file = new File([blob], `clothing-lookbook-${Date.now()}.png`, {
+        type: blob.type || 'image/png',
+      });
+      const preview = URL.createObjectURL(file);
+      setImageFiles((prev) => ({ ...prev, i2v: file }));
+      setImagePreviews((prev) => {
+        if (prev.i2v) URL.revokeObjectURL(prev.i2v);
+        return { ...prev, i2v: preview };
+      });
+      setPrompts((prev) => ({ ...prev, i2v: promptHint }));
+      updateStudioState('video', createInitialStudioJobState());
+      setMode('i2v');
+      setView('studio');
+    } catch (err) {
+      console.error('Failed to hand off clothing image to video studio:', err);
+    }
+  }, [updateStudioState]);
+
   const currentModeInfo = productionModes.find(m => m.id === mode) || productionModes[0];
-  const isVideoMode = mode !== 'i2i';
+  const isVideoMode = mode === 't2v' || mode === 'i2v';
   const estimatedCredits = useMemo(() => {
     if (!isVideoMode) {
       return billingCosts.image_models[imageModel] ?? 4;
@@ -1666,7 +1823,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     return billingCosts.video[videoQuality]?.[duration] ?? 20;
   }, [isVideoMode, imageModel, videoQuality, duration, billingCosts]);
 
-  const totalCredits = quota ? (quota.credits ?? quota.total_credits ?? 0) : (user ? 0 : 30);
+  const totalCredits = quota ? (quota.credits ?? quota.total_credits ?? 0) : (user ? 0 : 50);
   const isLimitHit = user !== null && quota !== null && totalCredits < estimatedCredits;
 
   const isGenerateDisabled = isSubmitting || 
@@ -1691,17 +1848,19 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
   const showStudioPanels = hasActiveOutput;
 
   // Revoke any active object URLs on unmount to avoid blob memory leaks
-  const previewUrlsRef = useRef<{ previews: Record<string, string | null>; end: string | null }>({
+  const previewUrlsRef = useRef<{ previews: Record<string, string | null>; end: string | null; refs: ImageReferenceItem[] }>({
     previews: imagePreviews,
     end: endImagePreview,
+    refs: refImages,
   });
-  previewUrlsRef.current = { previews: imagePreviews, end: endImagePreview };
+  previewUrlsRef.current = { previews: imagePreviews, end: endImagePreview, refs: refImages };
   useEffect(() => {
     return () => {
       Object.values(previewUrlsRef.current.previews).forEach((url) => {
         if (url) URL.revokeObjectURL(url);
       });
       if (previewUrlsRef.current.end) URL.revokeObjectURL(previewUrlsRef.current.end);
+      previewUrlsRef.current.refs.forEach((item) => URL.revokeObjectURL(item.preview));
     };
   }, []);
 
@@ -1821,14 +1980,40 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                 ? 'w-11 h-11 justify-center p-0'
                 : 'w-full px-3 py-2.5 justify-between gap-2'
             } ${
-              view === 'studio' && !isVideoMode
+              view === 'studio' && mode === 'i2i'
                 ? 'bg-slate-100 text-slate-950 border border-slate-300 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-950 hover:bg-slate-50 border border-transparent'
             }`}
           >
             <span className={`flex items-center min-w-0 ${isCollapsed ? 'justify-center' : 'gap-2.5'}`}>
-              <ImageIcon className={`w-4 h-4 shrink-0 ${view === 'studio' && !isVideoMode ? 'text-slate-950' : 'text-slate-400'}`} />
+              <ImageIcon className={`w-4 h-4 shrink-0 ${view === 'studio' && mode === 'i2i' ? 'text-slate-950' : 'text-slate-400'}`} />
               {!isCollapsed && <span className="truncate">Image Studio</span>}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMode('clothing');
+              setSidebarOpen(false);
+              setMobileSidebarOpen(false);
+              handleBackToStudio();
+            }}
+            title="Clothing Photoshoot"
+            aria-label="Clothing Photoshoot"
+            className={`rounded-xl text-xs font-semibold flex items-center transition-all cursor-pointer ${
+              isCollapsed
+                ? 'w-11 h-11 justify-center p-0'
+                : 'w-full px-3 py-2.5 justify-between gap-2'
+            } ${
+              view === 'studio' && mode === 'clothing'
+                ? 'bg-neutral-100 text-neutral-950 border border-neutral-200'
+                : 'text-slate-600 hover:text-slate-950 hover:bg-slate-50 border border-transparent'
+            }`}
+          >
+            <span className={`flex items-center min-w-0 ${isCollapsed ? 'justify-center' : 'gap-2.5'}`}>
+              <Shirt className={`w-4 h-4 shrink-0 ${view === 'studio' && mode === 'clothing' ? 'text-amber-600' : 'text-slate-400'}`} />
+              {!isCollapsed && <span className="truncate">Clothing Photoshoot</span>}
             </span>
           </button>
 
@@ -1910,31 +2095,10 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
           </button>
         </div>
 
-        {/* Sidebar Bottom Account Footer */}
-        <div className={`border-t border-slate-200 bg-slate-50 ${isCollapsed ? 'p-2 flex justify-center' : 'p-3'}`}>
-          {user ? (
-            isCollapsed ? (
-              <button
-                type="button"
-                onClick={() => setSidebarOpen(true)}
-                title={`${user.name || 'User'} · ${totalCredits} credits`}
-                className="p-1 rounded-full hover:bg-slate-200/70 transition-colors cursor-pointer"
-              >
-                {user.avatar && !avatarError ? (
-                  <img
-                    src={user.avatar}
-                    alt={user.name || 'User'}
-                    referrerPolicy="no-referrer"
-                    onError={() => setAvatarError(true)}
-                    className="w-8 h-8 rounded-full object-cover border border-slate-200"
-                  />
-                ) : (
-                  <div className="w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-xs">
-                    {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
-                  </div>
-                )}
-              </button>
-            ) : (
+        {/* Mobile Drawer Bottom Account Footer (desktop profile lives top-right beside Upgrade) */}
+        {isMobileDrawer && (
+          <div className="border-t border-slate-200 bg-slate-50 p-3">
+            {user ? (
               <div className="flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
                   {user.avatar && !avatarError ? (
@@ -1967,26 +2131,17 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                   <LogOut className="w-4 h-4" />
                 </button>
               </div>
-            )
-          ) : isCollapsed ? (
-            <a
-              href={googleAuthUrl}
-              title="Sign In"
-              aria-label="Sign In"
-              className="w-10 h-10 rounded-xl bg-slate-950 hover:bg-slate-800 text-white flex items-center justify-center transition-colors shadow-xs"
-            >
-              <LogIn className="w-4 h-4" />
-            </a>
-          ) : (
-            <a
-              href={googleAuthUrl}
-              className="w-full py-2.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-colors shadow-xs"
-            >
-              <GoogleLogo />
-              <span>Sign In</span>
-            </a>
-          )}
-        </div>
+            ) : (
+              <a
+                href={googleAuthUrl}
+                className="w-full py-2.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-colors shadow-xs"
+              >
+                <GoogleLogo />
+                <span>Sign In</span>
+              </a>
+            )}
+          </div>
+        )}
       </div>
     );
   };
@@ -2028,69 +2183,160 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
 
       {/* MAIN STUDIO CANVAS (White background with mobile bottom-up / desktop centered Amber ambient gradient) */}
       <div className="flex-1 min-w-0 h-full min-h-0 flex flex-col relative overflow-x-hidden overflow-y-auto lg:overflow-hidden bg-white">
-        <div
-          aria-hidden="true"
-          className="lg:hidden pointer-events-none absolute inset-x-0 bottom-0 h-[62%] z-0"
-          style={{
-            background:
-              'radial-gradient(120% 85% at 50% 100%, rgba(245, 158, 11, 0.34) 0%, rgba(251, 191, 36, 0.18) 42%, rgba(254, 243, 199, 0.08) 68%, rgba(255, 255, 255, 0) 100%)',
-          }}
-        />
-        <div
-          aria-hidden="true"
-          className="hidden lg:block pointer-events-none absolute inset-0 z-0"
-          style={{
-            background:
-              'radial-gradient(65% 55% at 50% 50%, rgba(245, 158, 11, 0.34) 0%, rgba(251, 191, 36, 0.18) 42%, rgba(254, 243, 199, 0.08) 68%, rgba(255, 255, 255, 0) 100%)',
-          }}
-        />
+        {(view === 'history' || mode !== 'clothing') && (
+          <>
+            <div
+              aria-hidden="true"
+              className="lg:hidden pointer-events-none absolute inset-x-0 bottom-0 h-[62%] z-0"
+              style={{
+                background:
+                  'radial-gradient(120% 85% at 50% 100%, rgba(245, 158, 11, 0.34) 0%, rgba(251, 191, 36, 0.18) 42%, rgba(254, 243, 199, 0.08) 68%, rgba(255, 255, 255, 0) 100%)',
+              }}
+            />
+            <div
+              aria-hidden="true"
+              className="hidden lg:block pointer-events-none absolute inset-0 z-0"
+              style={{
+                background:
+                  'radial-gradient(65% 55% at 50% 50%, rgba(245, 158, 11, 0.34) 0%, rgba(251, 191, 36, 0.18) 42%, rgba(254, 243, 199, 0.08) 68%, rgba(255, 255, 255, 0) 100%)',
+              }}
+            />
+          </>
+        )}
         {/* Minimal Studio Top Bar (use div instead of header so global scroll-reveal CSS does not hide it) */}
-        <div className="shrink-0 px-3.5 sm:px-6 py-3 sm:py-3.5 flex items-center justify-between gap-2 relative z-30 border-b border-slate-100 bg-white/90 backdrop-blur-xs">
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="shrink-0 px-3.5 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-3 relative z-30 border-b border-neutral-200/80 bg-white/95 backdrop-blur-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
               aria-label="Open studio sidebar"
-              className="lg:hidden p-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 cursor-pointer shrink-0"
+              className="lg:hidden p-2 rounded-xl bg-white hover:bg-neutral-50 border border-neutral-200 text-neutral-700 cursor-pointer shrink-0"
             >
               <Menu className="w-4 h-4" />
             </button>
+            <div className="flex items-center gap-2 text-xs sm:text-sm min-w-0">
+              <span className="hidden sm:inline text-neutral-400 font-medium">Studio</span>
+              <span className="hidden sm:inline text-neutral-300">/</span>
+              <span className="font-semibold text-neutral-950 truncate">
+                {view === 'history' ? (
+                  'My Tasks'
+                ) : mode === 'clothing' ? (
+                  <>
+                    <span className="sm:hidden">Clothing Shoot</span>
+                    <span className="hidden sm:inline">Clothing Photoshoot</span>
+                  </>
+                ) : isVideoMode ? (
+                  'Video Studio'
+                ) : (
+                  'Image Studio'
+                )}
+              </span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-            {user ? (
+          <div className="flex items-center gap-2 shrink-0">
+            {user && (
               <button
                 type="button"
                 onClick={handleOpenPricing}
-                className="group inline-flex items-center gap-1.5 sm:gap-2 pl-2.5 sm:pl-3.5 pr-1 sm:pr-1.5 py-1 rounded-full bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-950 shadow-2xs transition-colors cursor-pointer"
+                className="group inline-flex items-center gap-1.5 sm:gap-2 pl-2 sm:pl-3 pr-1 py-1 rounded-full bg-amber-50/60 hover:bg-amber-50 border border-neutral-200 text-neutral-950 transition-colors cursor-pointer"
                 title="Available credits — click + to add credits"
                 aria-label={`${totalCredits} credits — Add credits`}
               >
-                <span className="text-sm sm:text-lg font-black tracking-tight tabular-nums leading-none">
+                <CreditIcon className="w-4 h-4 shrink-0" />
+                <span className="text-xs sm:text-sm font-semibold tracking-tight tabular-nums leading-none">
                   {totalCredits}
                 </span>
-                <CreditIcon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-                <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-slate-950 group-hover:bg-amber-500 text-white group-hover:text-slate-950 flex items-center justify-center transition-colors shrink-0">
-                  <Plus className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[2.75]" />
+                <span className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-neutral-950 group-hover:bg-neutral-800 text-white flex items-center justify-center transition-colors shrink-0">
+                  <Plus className="w-3 h-3 stroke-[2.5]" />
                 </span>
               </button>
-            ) : (
-              <a
-                href={googleAuthUrl}
-                className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-950 text-[11px] sm:text-xs font-bold transition-colors shadow-2xs"
-              >
-                <GoogleLogo />
-                <span>Sign In</span>
-              </a>
             )}
+
             <button
               type="button"
               onClick={handleOpenPricing}
-              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-slate-950 hover:bg-slate-800 text-white text-[11px] sm:text-xs font-black uppercase tracking-wider transition-colors shadow-xs cursor-pointer"
+              title={quota?.plan === 'pro' ? 'Pro Plan' : 'Upgrade plan'}
+              aria-label={quota?.plan === 'pro' ? 'Pro Plan' : 'Upgrade plan'}
+              className="inline-flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-3.5 sm:py-1.5 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
             >
               <Crown className="w-3.5 h-3.5 shrink-0" />
-              <span>{quota?.plan === 'pro' ? 'Pro Plan' : 'Upgrade'}</span>
+              <span className="hidden sm:inline">
+                {quota?.plan === 'pro' ? 'Pro Plan' : 'Upgrade'}
+              </span>
             </button>
+
+            {user ? (
+              <div ref={profileMenuRef} className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowProfileMenu((prev) => !prev)}
+                  title={`${user.name || 'Account'} · ${totalCredits} credits`}
+                  aria-label="Open account menu"
+                  aria-expanded={showProfileMenu}
+                  className="w-8 h-8 rounded-full border border-neutral-200 hover:border-neutral-400 bg-white flex items-center justify-center overflow-hidden transition-colors cursor-pointer"
+                >
+                  {user.avatar && !avatarError ? (
+                    <img
+                      src={user.avatar}
+                      alt={user.name || 'User'}
+                      referrerPolicy="no-referrer"
+                      onError={() => setAvatarError(true)}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full bg-neutral-950 text-white flex items-center justify-center font-semibold text-xs">
+                      {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
+                    </div>
+                  )}
+                </button>
+
+                {showProfileMenu && (
+                  <div className="absolute right-0 top-full mt-2 w-56 rounded-2xl bg-white border border-neutral-200 shadow-lg p-1.5 z-50">
+                    <div className="px-3 py-2.5 border-b border-neutral-100">
+                      <p className="text-xs font-semibold text-neutral-950 truncate">
+                        {user.name || 'User'}
+                      </p>
+                      <p className="text-[11px] text-neutral-500 mt-0.5">
+                        {quota?.plan === 'pro' ? 'Amber Pro' : 'Free Plan'} · {totalCredits} credits
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        handleOpenPricing();
+                      }}
+                      className="w-full px-3 py-2 mt-1 rounded-xl text-left text-xs font-medium text-neutral-700 hover:text-neutral-950 hover:bg-neutral-50 flex items-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <CreditCard className="w-3.5 h-3.5 text-neutral-400" />
+                      <span>Plans &amp; Credits</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        setShowSignOutModal(true);
+                      }}
+                      className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-neutral-700 hover:text-red-600 hover:bg-red-50/70 flex items-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <LogOut className="w-3.5 h-3.5 text-neutral-400" />
+                      <span>Sign Out</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <a
+                href={googleAuthUrl}
+                title="Sign In"
+                aria-label="Sign In"
+                className="inline-flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-3.5 sm:py-1.5 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200 text-neutral-950 text-xs font-semibold transition-colors shrink-0"
+              >
+                <GoogleLogo />
+                <span className="hidden sm:inline">Sign In</span>
+              </a>
+            )}
           </div>
         </div>
 
@@ -2241,8 +2487,22 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                           )}
 
                           <div className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/90 backdrop-blur-xs border border-slate-200 text-[10px] font-bold text-slate-800">
-                            {isImg ? <ImageIcon className="w-3 h-3" /> : <Video className="w-3 h-3" />}
-                            <span>{isImg ? 'Image' : 'Video'}</span>
+                            {t.tool === 'clothing_photoshoot' ? (
+                              <>
+                                <Shirt className="w-3 h-3 text-amber-600" />
+                                <span>Clothing</span>
+                              </>
+                            ) : isImg ? (
+                              <>
+                                <ImageIcon className="w-3 h-3" />
+                                <span>Image</span>
+                              </>
+                            ) : (
+                              <>
+                                <Video className="w-3 h-3" />
+                                <span>Video</span>
+                              </>
+                            )}
                           </div>
 
                           <span
@@ -2317,6 +2577,26 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
               </>
             )}
           </div>
+        ) : mode === 'clothing' ? (
+          <ClothingPhotoshootStudio
+            user={user}
+            totalCredits={totalCredits}
+            imageModelCosts={billingCosts.image_models}
+            initialWorkflow={clothingWorkflow}
+            sessionShots={clothingSessionShots}
+            onSessionShotsChange={setClothingSessionShots}
+            apiFetch={apiFetch}
+            handleDownload={handleDownload}
+            refreshProfile={refreshProfile}
+            onTaskCompleted={() => fetchTasks(true, historyTab, true)}
+            onOpenSignIn={() => setShowGuestSignInModal(true)}
+            onOpenPricing={(reason) => {
+              if (reason) setUpgradeReason(reason);
+              setShowUpgradeModal(true);
+            }}
+            onAnimateToVideo={handleAnimateClothingToVideo}
+            checkSafety={checkPromptSafety}
+          />
         ) : (
         /* Center Studio Stage */
         <div
@@ -2561,6 +2841,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
               ref={startFrameInputRef}
               type="file"
               accept="image/*"
+              multiple={!isVideoMode}
               onChange={handleImageChange}
               className="hidden"
               disabled={isSubmitting}
@@ -2581,7 +2862,9 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
 
             {/* Ultra-Simple Gemini-Style Single Pill Prompt Bar (expands seamlessly on wrap or image attach) */}
             {(() => {
-              const hasAttachedMedia = Boolean(imagePreview || (isVideoMode && endImagePreview));
+              const hasAttachedMedia = isVideoMode
+                ? Boolean(imagePreview || endImagePreview)
+                : refImages.length > 0;
               const showExpandedBox = isPromptExpanded || hasAttachedMedia;
               return (
             <div
@@ -2594,7 +2877,61 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
               {/* Attached Reference / Frame Thumbnails Inside Prompt Box (Gemini-style) */}
               {hasAttachedMedia && (
                 <div className="order-0 basis-full flex flex-wrap items-center gap-2.5 pb-1">
-                  {imagePreview && (
+                  {!isVideoMode && refImages.map((item, idx) => (
+                    <div
+                      key={item.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => openLocalImagePreview(item.preview, item.file.name || `Reference Image ${idx + 1}`)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openLocalImagePreview(item.preview, item.file.name || `Reference Image ${idx + 1}`);
+                        }
+                      }}
+                      title="Click to preview full image"
+                      className="relative group w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl overflow-hidden border border-slate-200 hover:ring-2 hover:ring-slate-950/20 bg-slate-100 shrink-0 shadow-xs cursor-pointer transition-all"
+                    >
+                      <img
+                        src={item.preview}
+                        alt={`Reference ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded-md bg-slate-950/75 text-[9px] font-bold text-white leading-none">
+                        #{idx + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeRefImage(item.id);
+                        }}
+                        disabled={isSubmitting}
+                        aria-label={`Remove reference image ${idx + 1}`}
+                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-slate-950/75 hover:bg-slate-950 text-white flex items-center justify-center transition-colors cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+
+                  {!isVideoMode && refImages.length > 0 && refImages.length < MAX_IMAGE_REFERENCES && (
+                    <button
+                      type="button"
+                      onClick={() => startFrameInputRef.current?.click()}
+                      disabled={isSubmitting}
+                      title={`Add more reference images (${refImages.length}/${MAX_IMAGE_REFERENCES})`}
+                      aria-label={`Add reference image (${refImages.length} of ${MAX_IMAGE_REFERENCES})`}
+                      className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl border-2 border-dashed border-slate-300 hover:border-slate-500 hover:bg-slate-50 text-slate-500 hover:text-slate-800 flex flex-col items-center justify-center gap-0.5 shrink-0 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span className="text-[9px] font-bold leading-none">
+                        {refImages.length}/{MAX_IMAGE_REFERENCES}
+                      </span>
+                    </button>
+                  )}
+
+                  {isVideoMode && imagePreview && (
                     <div
                       role="button"
                       tabIndex={0}
@@ -2687,10 +3024,10 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                   aria-haspopup="menu"
                   onClick={() => toggleDropdown('frames')}
                   disabled={isSubmitting}
-                  title={isVideoMode ? 'Select First or Last Frame' : 'Attach Image'}
-                  aria-label={isVideoMode ? 'First and Last Frame selector' : 'Attach image menu'}
+                  title={isVideoMode ? 'Select First or Last Frame' : `Attach Reference Images (${refImages.length}/${MAX_IMAGE_REFERENCES})`}
+                  aria-label={isVideoMode ? 'First and Last Frame selector' : 'Attach reference images menu'}
                   className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed ${
-                    showFrameMenu || imagePreview
+                    showFrameMenu || (isVideoMode ? Boolean(imagePreview) : refImages.length > 0)
                       ? 'bg-slate-100 text-slate-900'
                       : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
                   }`}
@@ -2756,30 +3093,42 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                           <button
                             type="button"
                             role="menuitem"
+                            disabled={refImages.length >= MAX_IMAGE_REFERENCES}
                             onClick={() => {
+                              if (refImages.length >= MAX_IMAGE_REFERENCES) return;
                               setShowFrameMenu(false);
                               startFrameInputRef.current?.click();
                             }}
-                            className="w-full text-left px-3.5 py-3 md:py-2.5 min-h-[44px] text-[11px] font-bold text-slate-800 hover:bg-slate-50 border-b border-slate-100 last:border-0 flex items-center justify-between gap-2 cursor-pointer"
+                            className={`w-full text-left px-3.5 py-3 md:py-2.5 min-h-[44px] text-[11px] font-bold border-b border-slate-100 last:border-0 flex items-center justify-between gap-2 ${
+                              refImages.length >= MAX_IMAGE_REFERENCES
+                                ? 'bg-slate-50/60 text-slate-400 cursor-not-allowed'
+                                : 'text-slate-800 hover:bg-slate-50 cursor-pointer'
+                            }`}
                           >
                             <div className="flex items-center gap-2">
-                              <ImagePlus className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                              <span>{imageFile ? 'Replace Image' : 'Upload Image'}</span>
+                              <ImagePlus className="w-3.5 h-3.5 shrink-0" />
+                              <span>
+                                {refImages.length === 0
+                                  ? `Upload Images (0/${MAX_IMAGE_REFERENCES})`
+                                  : refImages.length >= MAX_IMAGE_REFERENCES
+                                    ? `Max ${MAX_IMAGE_REFERENCES} Images`
+                                    : `Add Images (${refImages.length}/${MAX_IMAGE_REFERENCES})`}
+                              </span>
                             </div>
-                            {imageFile && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                            {refImages.length > 0 && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
                           </button>
-                          {imageFile && (
+                          {refImages.length > 0 && (
                             <button
                               type="button"
                               role="menuitem"
                               onClick={() => {
                                 setShowFrameMenu(false);
-                                removeImage();
+                                clearAllRefImages();
                               }}
                               className="w-full text-left px-3.5 py-3 md:py-2.5 min-h-[44px] text-[11px] font-bold text-red-600 hover:bg-red-50 flex items-center gap-2 cursor-pointer"
                             >
                               <X className="w-3.5 h-3.5 shrink-0" />
-                              <span>Remove Image</span>
+                              <span>Remove All ({refImages.length})</span>
                             </button>
                           )}
                         </>
@@ -3320,13 +3669,13 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
 
             <div className="space-y-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FCD34D] border border-slate-950 text-[10px] font-black uppercase tracking-wider text-slate-950">
-                <Zap className="w-3 h-3" /> 30 Free Credits Included
+                <Zap className="w-3 h-3" /> 50 Free Credits Included
               </span>
               <h3 className="text-xl font-black font-display uppercase text-slate-950 tracking-tight">
                 Sign In to Render Your {isVideoMode ? 'Video' : 'Image'}
               </h3>
               <p className="text-xs text-slate-600 font-medium leading-relaxed">
-                Your prompt is saved automatically. Continue with Google to claim 30 free credits (no card required) and generate watermark-free output.
+                Your prompt is saved automatically. Continue with Google to claim 50 free credits (no card required) and generate watermark-free output.
               </p>
             </div>
 
@@ -3342,7 +3691,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
               className="w-full py-3 px-4 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-colors shadow-sm"
             >
               <GoogleLogo />
-              <span>Continue with Google &amp; Claim 30 Credits</span>
+              <span>Continue with Google &amp; Claim 50 Credits</span>
             </a>
           </div>
         </div>

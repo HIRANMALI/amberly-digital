@@ -14,6 +14,7 @@ from utils.image import download_image
 logger = logging.getLogger(__name__)
 
 BASE_URL = "https://apihub.agnes-ai.com/v1"
+MAX_REFERENCE_IMAGES = 5
 
 
 class ImageOutput:
@@ -66,12 +67,16 @@ class AgnesImageAPI:
     async def generate_single_image(
         self,
         prompt: str,
-        reference_image_paths: List[str] = [],
+        reference_image_paths: Optional[List[str]] = None,
         size: Optional[str] = None,
         ratio: Optional[str] = None,
         **kwargs,
     ) -> ImageOutput:
-        use_i2i = len(reference_image_paths) > 0
+        refs = [p for p in (reference_image_paths or []) if p]
+        if len(refs) > MAX_REFERENCE_IMAGES:
+            raise ValueError(f"At most {MAX_REFERENCE_IMAGES} reference images are supported.")
+
+        use_i2i = len(refs) > 0
         model = self.i2i_model if use_i2i else self.model
 
         extra_body: dict = {"response_format": "url"}
@@ -88,11 +93,13 @@ class AgnesImageAPI:
         else:
             payload["size"] = size or "1024x1024"
 
-        if reference_image_paths:
-            resolved = [await self._resolve_image_ref(p) for p in reference_image_paths]
+        if refs:
+            resolved = [await self._resolve_image_ref(p) for p in refs]
             extra_body["image"] = resolved
 
-        logger.info(f"[AgnesImage] Generating ({'i2i' if use_i2i else 't2i'}, model={model}): {prompt[:80]}...")
+        logger.info(
+            f"[AgnesImage] Generating ({'i2i' if use_i2i else 't2i'}, model={model}, refs={len(refs)}): {prompt[:80]}..."
+        )
 
         resp = None
         for attempt in range(self.max_retries):

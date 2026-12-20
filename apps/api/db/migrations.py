@@ -49,6 +49,7 @@ async def ensure_billing_schema(engine: AsyncEngine) -> None:
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS billing_provider VARCHAR",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS billing_customer_id VARCHAR",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS billing_subscription_id VARCHAR",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS source_brand VARCHAR DEFAULT 'amberlydigital' NOT NULL",
         ]
         for stmt in user_alters:
             await conn.execute(text(stmt))
@@ -72,6 +73,7 @@ async def ensure_billing_schema(engine: AsyncEngine) -> None:
             "CREATE INDEX IF NOT EXISTS ix_users_plan ON users (plan)",
             "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_billing_customer_id ON users (billing_customer_id) WHERE billing_customer_id IS NOT NULL",
             "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_billing_subscription_id ON users (billing_subscription_id) WHERE billing_subscription_id IS NOT NULL",
+            "CREATE INDEX IF NOT EXISTS ix_users_source_brand ON users (source_brand)",
         ]
         for stmt in user_indexes:
             await conn.execute(text(stmt))
@@ -80,6 +82,7 @@ async def ensure_billing_schema(engine: AsyncEngine) -> None:
         task_alters = [
             "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS credits_charged INTEGER DEFAULT 0 NOT NULL",
             "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS refunded_at TIMESTAMP WITHOUT TIME ZONE",
+            "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS source_brand VARCHAR DEFAULT 'amberlydigital' NOT NULL",
             "ALTER TABLE tasks DROP COLUMN IF EXISTS charge_source",
             "ALTER TABLE tasks DROP COLUMN IF EXISTS plan_credits_used",
             "ALTER TABLE tasks DROP COLUMN IF EXISTS bonus_credits_used",
@@ -90,6 +93,7 @@ async def ensure_billing_schema(engine: AsyncEngine) -> None:
         task_indexes = [
             "CREATE INDEX IF NOT EXISTS ix_tasks_user_created ON tasks (user_id, created_at)",
             "CREATE INDEX IF NOT EXISTS ix_tasks_user_status ON tasks (user_id, status)",
+            "CREATE INDEX IF NOT EXISTS ix_tasks_source_brand ON tasks (source_brand)",
         ]
         for stmt in task_indexes:
             await conn.execute(text(stmt))

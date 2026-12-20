@@ -73,3 +73,28 @@ def optimize_image_to_b64(
     return b64
 
 
+_SUPPORTED_RATIOS: list[tuple[str, float, str]] = [
+    ("1:1", 1.0, "1024x1024"),
+    ("3:4", 3 / 4, "768x1024"),
+    ("4:3", 4 / 3, "1024x768"),
+    ("2:3", 2 / 3, "680x1024"),
+    ("3:2", 3 / 2, "1024x680"),
+    ("9:16", 9 / 16, "576x1024"),
+    ("16:9", 16 / 9, "1024x576"),
+]
+
+
+def resolve_closest_aspect_ratio(image_path: str) -> tuple[str, str]:
+    """Map an image's dimensions to the nearest supported (ratio_str, wxh_size) pair."""
+    from PIL import Image
+
+    with Image.open(image_path) as img:
+        w, h = img.size
+    if not w or not h:
+        return "3:4", "768x1024"
+    target = w / h
+    best_ratio, _, best_size = min(_SUPPORTED_RATIOS, key=lambda item: abs(item[1] - target))
+    return best_ratio, best_size
+
+
+

@@ -17,8 +17,15 @@ async def get_user_by_google_id(db: AsyncSession, google_id: str) -> User | None
     result = await db.execute(select(User).where(User.google_id == google_id))
     return result.scalars().first()
 
-async def upsert_user(db: AsyncSession, google_id: str, email: str, name: str | None, avatar_url: str | None) -> User:
-    """Creates a new user (with 30 signup bonus credits) or updates last_login_at."""
+async def upsert_user(
+    db: AsyncSession,
+    google_id: str,
+    email: str,
+    name: str | None,
+    avatar_url: str | None,
+    source_brand: str = "amberlydigital",
+) -> User:
+    """Creates a new user (with signup bonus credits) or updates last_login_at."""
     from modules.billing.models import CreditTransaction
     from modules.billing.pricing import SIGNUP_BONUS_CREDITS
 
@@ -36,6 +43,7 @@ async def upsert_user(db: AsyncSession, google_id: str, email: str, name: str | 
             name=name,
             avatar_url=avatar_url,
             credits=SIGNUP_BONUS_CREDITS,
+            source_brand=source_brand,
         )
         db.add(user)
         await db.flush()

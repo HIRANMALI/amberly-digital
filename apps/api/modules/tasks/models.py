@@ -25,7 +25,8 @@ class Task(Base):
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
     task_id: Mapped[str] = mapped_column(unique=True, index=True)   # Agnes internal task_id
     
-    task_type: Mapped[str]  # text_to_video / image_to_video / keyframes
+    task_type: Mapped[str]  # text_to_video / image_to_video / keyframes / image
+    source_brand: Mapped[str] = mapped_column(default="amberlydigital", server_default="amberlydigital", index=True)
     status: Mapped[str] = mapped_column(default="pending")
     
     prompt: Mapped[str | None]

@@ -145,6 +145,19 @@
   transform: translateY(0);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .scroll-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .animate-subtle-pulse,
+  .animate-pulse,
+  .animate-ping {
+    animation: none !important;
+  }
+}
+
 /* Staggered delay helpers for dynamic grid list items */
 .delay-100 { transition-delay: 100ms; }
 .delay-200 { transition-delay: 200ms; }

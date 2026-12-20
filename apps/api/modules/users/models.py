@@ -40,6 +40,7 @@ class User(Base):
     
     is_active: Mapped[bool] = mapped_column(default=True)
     role: Mapped[UserRole] = mapped_column(SQLEnum(UserRole, native_enum=True), default=UserRole.USER)
+    source_brand: Mapped[str] = mapped_column(default="amberlydigital", server_default="amberlydigital", index=True)
 
     # Plan & Credits Billing
     plan: Mapped[str] = mapped_column(default="free", server_default="free", index=True)

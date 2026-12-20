@@ -8,6 +8,7 @@ class TaskRead(BaseModel):
     id: uuid.UUID
     task_id: str
     task_type: str
+    source_brand: str = "amberlydigital"
     status: str
     prompt: str | None
     video_url: str | None

@@ -1,11 +1,11 @@
-export interface ServiceInfo {
+export interface ToolShowcaseInfo {
   title: string;
   shortDesc: string;
   longDesc: string;
   benefits: string[];
   features: string[];
   icon: string;
-  path?: string;
+  path: string;
 }
 
 export interface ToolInfo {
@@ -16,47 +16,29 @@ export interface ToolInfo {
   icon: string;
 }
 
-export const SERVICES: Record<string, ServiceInfo> = {
-  "ai-automation-integration": {
-    title: "AI Automation",
-    shortDesc: "Connects your tools, syncs calendar bookings, and automates invoices to run your business on autopilot.",
-    longDesc: "Stop wasting hours copying details between spreadsheets, invoicing apps, and scheduling calendars. We build customized integrations to connect all your business tools, automating manual data entry so you can focus on higher-leverage work.",
+export const AI_TOOLS: Record<string, ToolShowcaseInfo> = {
+  "ai-clothing-photoshoot": {
+    title: "AI Clothing Photoshoot",
+    shortDesc: "On-model, ghost mannequin & backdrop swap for clothing stores.",
+    longDesc: "Turn flat-lays, hanger shots, and studio photos into on-model lookbooks, 3D ghost mannequins, and lifestyle backdrops for garment e-commerce.",
     benefits: [
-      "Eliminate double data entry across different software tools",
-      "Automates scheduling and invoice creation in real time",
-      "Reduces admin errors and delays in getting paid",
-      "Runs 24/7 in the background so your business works for you"
+      "Generate Male, Female, and Kids models dynamically",
+      "Create 3D ghost mannequin catalog shots in seconds",
+      "Swap studio backdrops without altering fabric details",
+      "Export marketplace-ready 1:1, 3:4, and 9:16 assets"
     ],
     features: [
-      "Custom API, webhook, and Zapier/Make integration layers",
-      "HubSpot, Salesforce, QuickBooks, Stripe, and calendar synchronization",
-      "Automated client onboarding workflow",
-      "Real-time team notification pipelines"
+      "Flat-Lay to Model generation",
+      "AI Ghost Mannequin packshots",
+      "Zero-alteration backdrop swap",
+      "One-click Runway / Reels video handoff"
     ],
-    icon: "Layers",
-  },
-
-  "ai-receptionist": {
-    title: "Voice Agents",
-    shortDesc: "Automates phone calls, qualifies leads, schedules bookings, and answers FAQs 24/7.",
-    longDesc: "Never miss a lead or support inquiry again. Our custom Voice Agents and AI Receptionists handle incoming phone calls, WhatsApp messages, and website chats 24/7. They qualify leads, schedule appointments directly into your CRM, and answer common questions just like a human operator.",
-    benefits: [
-      "Instantly replies to phone calls and web inquiries 24/7",
-      "Seamlessly schedules appointments directly to calendar/CRM",
-      "Qualifies high-value leads before booking",
-      "Reduces office admin costs while capturing more sales"
-    ],
-    features: [
-      "Natural-sounding Voice Agents with custom prompts",
-      "Integration with HubSpot, Salesforce, and calendar apps",
-      "Missed-call automated text-back triggers",
-      "24/7 lead qualification and customer FAQ handling"
-    ],
-    icon: "Phone",
+    icon: "Shirt",
+    path: "/ai-clothing-photoshoot"
   },
 
   "ai-image-gen": {
-    title: "AI Image Gen.",
+    title: "AI Image",
     shortDesc: "Create stunning marketing and brand assets instantly.",
     longDesc: "Generate high-quality, realistic images for marketing, branding, and socials in seconds using our advanced AI studio tools.",
     benefits: [
@@ -76,7 +58,7 @@ export const SERVICES: Record<string, ServiceInfo> = {
   },
 
   "ai-video-gen": {
-    title: "AI Video Gen.",
+    title: "AI Video",
     shortDesc: "Generate promotional videos from simple text prompts.",
     longDesc: "Turn simple text descriptions or static images into cinematic, high-impact videos with custom durations and motion parameters.",
     benefits: [
@@ -95,61 +77,24 @@ export const SERVICES: Record<string, ServiceInfo> = {
     path: "/free-video-generation"
   },
 
-  "mvp-development": {
-    title: "Startup MVPs",
-    shortDesc: "Prototyping and core-feature development to validate your startup idea.",
-    longDesc: "Launch your product in weeks, not months. We specialize in building Minimum Viable Products (MVPs) that focus strictly on your core value proposition, allowing you to get to market, test with real users, and secure funding faster.",
+  "ai-voice-agent": {
+    title: "AI Voice Agent",
+    shortDesc: "Deploy 24/7 natural-sounding inbound & outbound voice assistants.",
+    longDesc: "Never miss a lead or support inquiry again. Our conversational AI Voice Agents handle incoming phone calls, qualify prospects, schedule appointments directly into your calendar or CRM, and answer common questions 24/7.",
     benefits: [
-      "Drastically reduced time-to-market for new product launches",
-      "Cost-effective development focused entirely on core features",
-      "Scalable codebase that won't need to be rewritten later",
-      "Real-world user validation and feedback collection"
+      "Instantly replies to phone calls and inquiries 24/7",
+      "Seamlessly schedules appointments directly to calendar/CRM",
+      "Qualifies high-value leads automatically",
+      "Reduces missed-call leaks while capturing more inquiries"
     ],
     features: [
-      "Rapid agile development sprints",
-      "Core feature architecture and prioritization",
-      "Responsive, conversion-focused user interfaces",
-      "Essential third-party API integrations"
+      "Natural-sounding Voice Agents with custom prompts",
+      "Integration with HubSpot, Salesforce, and calendar apps",
+      "Missed-call automated text-back triggers",
+      "24/7 lead qualification and customer FAQ handling"
     ],
-    icon: "Rocket",
-  },
-
-  "saas-product-development": {
-    title: "SaaS Product",
-    shortDesc: "Scalable, multi-tenant web applications and complex software platforms.",
-    longDesc: "We architect and develop robust Software-as-a-Service (SaaS) platforms built for scale. From complex data dashboards to subscription management and secure multi-tenant architectures, we build software that drives recurring revenue.",
-    benefits: [
-      "High-performance architecture built for thousands of concurrent users",
-      "Seamless payment gateway and subscription billing integration",
-      "Secure, scalable databases with automated backup protocols",
-      "Custom analytics and administrative control dashboards"
-    ],
-    features: [
-      "React / Next.js / Node.js full-stack development",
-      "Stripe integration and tier-based access control",
-      "AWS / Cloudflare enterprise infrastructure deployment",
-      "Automated testing and CI/CD deployment pipelines"
-    ],
-    icon: "Cloud",
-  },
-
-  "ai-development": {
-    title: "AI Development",
-    shortDesc: "Custom AI Agents, RAG systems, and tailored LLM integrations for your business workflows.",
-    longDesc: "We build tailored AI agents and RAG (Retrieval-Augmented Generation) systems that understand your unique business data. Stop relying on generic chat wrappers and deploy intelligent, context-aware AI tools that act as a secure extension of your workforce.",
-    benefits: [
-      "Proprietary AI agents trained on your business data",
-      "Seamless integration with your existing CRM and software",
-      "Secure, private LLM deployments with complete data ownership",
-      "Automate complex data analysis and customer service tasks"
-    ],
-    features: [
-      "Custom LLM fine-tuning and prompt engineering",
-      "RAG architecture with vector database integration",
-      "Secure API development and deployment",
-      "Ongoing maintenance and model optimization"
-    ],
-    icon: "Cpu",
+    icon: "Phone",
+    path: "/ai-voice-agent"
   },
 };
 

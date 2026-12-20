@@ -51,7 +51,7 @@ export function AreaPartnerBooking() {
     e.preventDefault();
     if (!bookingForm.businessName || !bookingForm.email || !bookingForm.contactName || !bookingForm.interestedService) {
       setNotification({
-        message: "Please fill in all fields and select a Service to book your call.",
+        message: "Please fill in all required fields and select a topic before submitting.",
         type: "error"
       });
       return;
@@ -107,12 +107,12 @@ export function AreaPartnerBooking() {
 
   return (
     <div id="onboarding-form" className="w-full">
-      <div className="bg-white border-2 border-slate-950 p-6 sm:p-10 shadow-[8px_8px_0px_0px_rgba(2,6,23,1)] rounded-3xl relative">
+      <div className="bg-white border border-slate-200 p-6 sm:p-10 shadow-[0_20px_50px_-15px_rgba(15,23,42,0.08)] rounded-2xl relative">
         <form onSubmit={handleBookingSubmit} className="space-y-5">
           {/* Row 1: Your Name & Email Address */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">Your Name</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-2">Your Name</label>
               <div className="relative">
                 <User className="absolute left-3.5 top-3.5 text-slate-400 w-4 h-4" />
                 <input
@@ -120,40 +120,40 @@ export function AreaPartnerBooking() {
                   placeholder="Alex Morgan"
                   value={bookingForm.contactName}
                   onChange={(e) => setBookingForm({ ...bookingForm, contactName: e.target.value })}
-                  className="w-full bg-slate-50/40 focus:bg-white border-2 border-slate-950 p-3 pl-10 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-amber-500 transition-colors font-medium"
+                  className="w-full bg-slate-50/60 focus:bg-white border border-slate-200 p-3 pl-10 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-slate-950 transition-colors font-medium"
                   required
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">Email Address</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-2">Email Address</label>
               <div className="relative">
                 <Mail className="absolute left-3.5 top-3.5 text-slate-400 w-4 h-4" />
                 <input
                   type="email"
-                  placeholder="alex@acmeagency.com"
+                  placeholder="alex@brand.com"
                   value={bookingForm.email}
                   onChange={(e) => setBookingForm({ ...bookingForm, email: e.target.value })}
-                  className="w-full bg-slate-50/40 focus:bg-white border-2 border-slate-950 p-3 pl-10 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-amber-500 transition-colors font-medium"
+                  className="w-full bg-slate-50/60 focus:bg-white border border-slate-200 p-3 pl-10 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-slate-950 transition-colors font-medium"
                   required
                 />
               </div>
             </div>
           </div>
 
-          {/* Row 2: Business Name & Services Interested In */}
+          {/* Row 2: Business Name & Topic */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">Business Name</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-2">Brand / Business Name</label>
               <div className="relative">
                 <Building className="absolute left-3.5 top-3.5 text-slate-400 w-4 h-4" />
                 <input
                   type="text"
-                  placeholder="Acme Agency"
+                  placeholder="Acme Apparel"
                   value={bookingForm.businessName}
                   onChange={(e) => setBookingForm({ ...bookingForm, businessName: e.target.value })}
-                  className="w-full bg-slate-50/40 focus:bg-white border-2 border-slate-950 p-3 pl-10 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-amber-500 transition-colors font-bold"
+                  className="w-full bg-slate-50/60 focus:bg-white border border-slate-200 p-3 pl-10 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-slate-950 transition-colors font-medium"
                   required
                 />
               </div>
@@ -161,54 +161,53 @@ export function AreaPartnerBooking() {
 
             <div>
               <div className="relative" ref={tradeDropdownRef}>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">Services Interested In</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-2">Requirement / Tool</label>
                 <button
                   type="button"
                   onClick={() => setShowTradeDropdown(!showTradeDropdown)}
-                  className="w-full bg-slate-50/40 hover:bg-white border-2 border-slate-950 p-3 pl-3.5 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-amber-500 font-bold flex items-center justify-between cursor-pointer shadow-[2px_2px_0px_0px_rgba(2,6,23,1)] hover:shadow-[4px_4px_0px_0px_rgba(2,6,23,1)] transition-all"
+                  className="w-full bg-slate-50/60 hover:bg-white border border-slate-200 p-3 pl-3.5 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-slate-950 font-medium flex items-center justify-between cursor-pointer transition-colors"
                 >
                   {bookingForm.interestedService ? (
-                    <span className="text-slate-900 font-bold">{bookingForm.interestedService}</span>
+                    <span className="text-slate-900 font-semibold">{bookingForm.interestedService}</span>
                   ) : (
-                    <span className="text-slate-400 font-semibold">Select Service...</span>
+                    <span className="text-slate-400">Select topic...</span>
                   )}
-                  <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform duration-200 ${showTradeDropdown ? "rotate-180" : ""}`} />
+                  <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${showTradeDropdown ? "rotate-180" : ""}`} />
                 </button>
 
                 <AnimatePresence>
                   {showTradeDropdown && (
                     <motion.div
-                      initial={{ opacity: 0, y: -10 }}
+                      initial={{ opacity: 0, y: -6 }}
                       animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -10 }}
+                      exit={{ opacity: 0, y: -6 }}
                       transition={{ duration: 0.15 }}
-                      className="absolute top-full left-0 right-0 mt-2 bg-white border-2 border-slate-950 shadow-[4px_4px_0px_0px_rgba(2,6,23,1)] z-40 rounded-2xl overflow-hidden max-h-[240px] overflow-y-auto"
+                      className="absolute top-full left-0 right-0 mt-2 bg-white border border-slate-200 shadow-xl z-40 rounded-xl overflow-hidden max-h-[240px] overflow-y-auto"
                     >
                       {[
-                        "AI Automation",
-                        "Voice Agents",
+                        "Additional Credits / Higher Limits",
+                        "AI Clothing Photoshoot",
                         "AI Image Gen.",
                         "AI Video Gen.",
-                        "Startup MVPs",
-                        "SaaS Product",
-                        "AI Development",
+                        "AI Voice Agent",
+                        "Custom Workflow / API Access",
                         "Other"
-                      ].map((service) => (
+                      ].map((topic) => (
                         <button
-                          key={service}
+                          key={topic}
                           type="button"
                           onClick={() => {
-                            setBookingForm({ ...bookingForm, interestedService: service });
+                            setBookingForm({ ...bookingForm, interestedService: topic });
                             setShowTradeDropdown(false);
                           }}
-                          className={`w-full text-left p-3.5 text-sm font-bold transition-all cursor-pointer border-b border-slate-100 last:border-0
-                            ${bookingForm.interestedService === service
-                              ? "bg-amber-400 text-slate-950 font-black"
-                              : "bg-white text-slate-800 hover:bg-amber-50 hover:text-slate-950"
+                          className={`w-full text-left px-4 py-3 text-sm font-medium transition-colors cursor-pointer border-b border-slate-100 last:border-0
+                            ${bookingForm.interestedService === topic
+                              ? "bg-amber-50 text-amber-900 font-semibold"
+                              : "bg-white text-slate-700 hover:bg-slate-50"
                             }
                           `}
                         >
-                          {service}
+                          {topic}
                         </button>
                       ))}
                     </motion.div>
@@ -220,21 +219,21 @@ export function AreaPartnerBooking() {
 
           {/* Row 3: Message */}
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">Message (Optional)</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-2">Details (Optional)</label>
             <textarea
-              placeholder="Tell us about your project, goals, or any questions you have..."
+              placeholder="Tell us about your custom requirements, expected volume, or additional credit limits..."
               value={bookingForm.message}
               onChange={(e) => setBookingForm({ ...bookingForm, message: e.target.value })}
-              className="w-full bg-slate-50/40 focus:bg-white border-2 border-slate-950 p-3.5 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-amber-500 transition-colors font-medium min-h-[120px] resize-y"
+              className="w-full bg-slate-50/60 focus:bg-white border border-slate-200 p-3.5 rounded-xl text-sm text-slate-900 focus:outline-none focus:border-slate-950 transition-colors font-medium min-h-[120px] resize-y"
             />
           </div>
 
           <button
             type="submit"
             disabled={bookingLoading}
-            className="w-full bg-slate-950 hover:bg-slate-900 text-white font-black py-4 px-6 rounded-2xl text-xs sm:text-sm tracking-widest uppercase transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer border-2 border-slate-950 shadow-[4px_4px_0px_0px_rgba(245,158,11,1)] hover:shadow-none hover:translate-x-1 hover:translate-y-1 disabled:opacity-50 !mt-8"
+            className="w-full bg-slate-950 hover:bg-slate-800 text-white font-semibold py-3.5 px-6 rounded-xl text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 !mt-6"
           >
-            {bookingLoading ? "BOOKING CALL..." : "BOOK A CALL"}
+            {bookingLoading ? "Sending request..." : "Send request"}
           </button>
         </form>
       </div>
@@ -246,7 +245,7 @@ export function AreaPartnerBooking() {
             initial={{ opacity: 0, y: 50, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.95 }}
-            className="fixed bottom-6 right-6 z-50 p-5 border-2 border-slate-950 shadow-[4px_4px_0px_0px_rgba(2,6,23,1)] rounded-2xl flex items-start gap-4 max-w-sm sm:max-w-md bg-white"
+            className="fixed bottom-6 right-6 z-50 p-5 border border-slate-200 shadow-xl rounded-2xl flex items-start gap-4 max-w-sm sm:max-w-md bg-white"
           >
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">

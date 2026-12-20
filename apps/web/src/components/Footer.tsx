@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { SERVICES } from "@/lib/seo-data";
+import { AI_TOOLS } from "@/lib/seo-data";
 
 export function Footer() {
   const [showOptions, setShowOptions] = useState(false);
@@ -55,7 +55,7 @@ export function Footer() {
             </a>
 
             <p className="text-xs text-slate-400 leading-relaxed font-medium mt-1 max-w-sm">
-              We design, build, and deploy custom AI agents, voice intelligence, and workflow automations to help scaling businesses run on autopilot.
+              Create AI clothing photoshoots, marketing images, watermark-free videos, and 24/7 voice agents in one unified AI studio.
             </p>
 
             <div className="flex flex-wrap gap-2 text-[10px] font-mono font-bold uppercase tracking-wider mt-2">
@@ -71,7 +71,7 @@ export function Footer() {
                 >
                   <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                 </svg>
-                CUSTOM LLMS
+                CLOTHING AI
               </span>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-900 border border-slate-800 text-amber-400">
                 <svg
@@ -83,11 +83,11 @@ export function Footer() {
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 >
-                  <ellipse cx="12" cy="5" rx="9" ry="3" />
-                  <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
-                  <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+                  <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+                  <circle cx="9" cy="9" r="2" />
+                  <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
                 </svg>
-                VECTOR RAG
+                IMAGE &amp; VIDEO
               </span>
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-900 border border-slate-800 text-amber-400">
                 <svg
@@ -108,22 +108,22 @@ export function Footer() {
             </div>
           </div>
 
-          {/* Column 2: AI Solutions (3 cols) */}
+          {/* Column 2: AI Tools (3 cols) */}
           <div className="lg:col-span-3 flex flex-col gap-4">
             <span className="text-[11px] text-amber-400 font-mono font-black uppercase tracking-widest">
-              AI Solutions
+              AI Tools
             </span>
             <ul className="space-y-3">
-              {Object.entries(SERVICES).map(([slug, s]) => (
+              {Object.entries(AI_TOOLS).map(([slug, t]) => (
                 <li key={slug}>
                   <a
-                    href={s.path || `/services/${slug}`}
+                    href={t.path}
                     className="text-xs text-slate-400 hover:text-amber-400 transition-all duration-200 font-medium flex items-center gap-2 group hover:translate-x-1"
                   >
                     <span className="text-slate-600 group-hover:text-amber-400 transition-colors">
                       →
                     </span>
-                    {s.title}
+                    {t.title}
                   </a>
                 </li>
               ))}
@@ -138,46 +138,46 @@ export function Footer() {
             <ul className="space-y-3">
               <li>
                 <a
-                  href="/#capabilities-section"
+                  href="/#tools-section"
                   className="text-xs text-slate-400 hover:text-amber-400 transition-all duration-200 font-medium flex items-center gap-2 group hover:translate-x-1"
                 >
                   <span className="text-slate-600 group-hover:text-amber-400 transition-colors">
                     →
                   </span>
-                  Capabilities
+                  Our Tools
                 </a>
               </li>
               <li>
                 <a
-                  href="/#agency-process"
+                  href="/ai-studio"
                   className="text-xs text-slate-400 hover:text-amber-400 transition-all duration-200 font-medium flex items-center gap-2 group hover:translate-x-1"
                 >
                   <span className="text-slate-600 group-hover:text-amber-400 transition-colors">
                     →
                   </span>
-                  Our Process
+                  AI Studio
                 </a>
               </li>
               <li>
                 <a
-                  href="/#why-choose-us"
+                  href="/pricing"
                   className="text-xs text-slate-400 hover:text-amber-400 transition-all duration-200 font-medium flex items-center gap-2 group hover:translate-x-1"
                 >
                   <span className="text-slate-600 group-hover:text-amber-400 transition-colors">
                     →
                   </span>
-                  Why Us
+                  Pricing
                 </a>
               </li>
               <li>
                 <a
-                  href="/#book-a-call"
+                  href="/#custom-request"
                   className="text-xs text-slate-400 hover:text-amber-400 transition-all duration-200 font-medium flex items-center gap-2 group hover:translate-x-1"
                 >
                   <span className="text-slate-600 group-hover:text-amber-400 transition-colors">
                     →
                   </span>
-                  Book Call
+                  Custom &amp; Limits
                 </a>
               </li>
               <li>
@@ -188,7 +188,7 @@ export function Footer() {
                   <span className="text-slate-600 group-hover:text-amber-400 transition-colors">
                     →
                   </span>
-                  Founders FAQ
+                  FAQ
                 </a>
               </li>
             </ul>

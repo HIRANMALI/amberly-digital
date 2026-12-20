@@ -139,6 +139,16 @@ async def get_admin_stats(
         total_credits_res = await db.execute(select(func.sum(User.credits)))
         total_credits = total_credits_res.scalar_one() or 0
 
+        users_brand_res = await db.execute(
+            select(User.source_brand, func.count(User.id)).group_by(User.source_brand)
+        )
+        users_by_brand = {brand or "amberlydigital": cnt for brand, cnt in users_brand_res.all()}
+
+        tasks_brand_res = await db.execute(
+            select(Task.source_brand, func.count(Task.id)).group_by(Task.source_brand)
+        )
+        tasks_by_brand = {brand or "amberlydigital": cnt for brand, cnt in tasks_brand_res.all()}
+
         stats_data = {
             "totalUsers": total_users,
             "totalTasks": total_tasks,
@@ -147,6 +157,8 @@ async def get_admin_stats(
             "completedTasks": completed_tasks,
             "failedTasks": failed_tasks,
             "totalCreditsGranted": total_credits or 0,
+            "usersByBrand": users_by_brand,
+            "tasksByBrand": tasks_by_brand,
             "backendConnected": True,
         }
 
@@ -167,6 +179,7 @@ async def get_admin_stats(
 @router.get("/users")
 async def get_admin_users(
     search: str = Query("", description="Search term for name or email"),
+    source_brand: Optional[str] = Query(None, description="Filter by signup brand"),
     page: int = Query(1, ge=1),
     limit: int = Query(50, ge=1, le=500),
     is_admin: bool = Depends(verify_admin_access),
@@ -175,6 +188,9 @@ async def get_admin_users(
     try:
         offset = (page - 1) * limit
         query = select(User)
+
+        if source_brand and source_brand.strip().lower() not in ("all", ""):
+            query = query.where(User.source_brand == source_brand.strip().lower())
 
         if search and search.strip():
             raw_term = search.strip()
@@ -242,6 +258,7 @@ async def get_admin_users(
                 "name": u.name or u.email.split("@")[0],
                 "full_name": u.name,
                 "avatar_url": u.avatar_url,
+                "source_brand": u.source_brand or "amberlydigital",
                 "plan": u.plan or "free",
                 "plan_status": u.plan_status or "active",
                 "plan_interval": u.plan_interval,
@@ -277,6 +294,7 @@ async def get_admin_tasks(
     user_id: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
     task_type: Optional[str] = Query(None),
+    source_brand: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
     page: int = Query(1, ge=1),
     limit: int = Query(50, ge=1, le=500),
@@ -288,6 +306,8 @@ async def get_admin_tasks(
         query = select(Task, User).outerjoin(User, Task.user_id == User.id)
 
         # Filters
+        if source_brand and source_brand.strip().lower() not in ("all", ""):
+            query = query.where(Task.source_brand == source_brand.strip().lower())
         if user_id and user_id.strip():
             try:
                 uid = uuid.UUID(user_id.strip())
@@ -353,6 +373,7 @@ async def get_admin_tasks(
                 "user_name": user.name if user else None,
                 "prompt": task.prompt or "No prompt provided",
                 "task_type": task.task_type,
+                "source_brand": task.source_brand or "amberlydigital",
                 "status": task.status,
                 "aspect_ratio": aspect_ratio,
                 "duration": duration,

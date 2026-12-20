@@ -1,104 +1,127 @@
 ---
-import { SERVICES } from "@/lib/seo-data";
+import { AI_TOOLS } from "@/lib/seo-data";
+
+const publicApiUrl = import.meta.env.PUBLIC_API_URL || "";
+const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL || "";
 ---
 
-<div class="h-[82px] w-full relative shrink-0">
+<div class="h-[77px] w-full relative shrink-0">
   <nav
     id="primary-navigation"
-    class="bg-white border-b-2 border-slate-950 fixed top-0 left-0 right-0 z-50 w-full transition-transform duration-300 ease-in-out translate-y-0"
+    data-api-url={publicApiUrl}
+    data-local-api-url={localApiUrl}
+    class="bg-white/95 backdrop-blur-xs border-b border-slate-200/80 fixed top-0 left-0 right-0 z-50 w-full"
   >
     <div
-      class="max-w-8xl mx-auto px-6 lg:px-12 w-full flex items-center justify-between min-h-20 py-4 lg:py-0"
+      class="max-w-8xl mx-auto px-4 sm:px-6 lg:px-12 w-full flex items-center justify-between min-h-[76px] py-3 lg:py-0"
     >
-      <!-- Brand/Logo -->
-      <div class="flex items-center gap-3">
-        <a href="/" class="flex items-center gap-3 group">
+      <!-- Brand/Logo (Left on mobile & desktop, original font preserved) -->
+      <div class="flex items-center justify-start min-w-0">
+        <a href="/" class="flex items-center gap-3 group whitespace-nowrap">
           <span
-            class="text-2xl lg:text-3xl font-black tracking-tighter uppercase font-display text-slate-950"
+            class="text-2xl sm:text-[26px] lg:text-3xl font-black tracking-tighter uppercase font-display text-slate-950"
           >
             Amberly <span class="text-amber-600">Digital</span>
           </span>
         </a>
       </div>
 
-      <!-- Desktop Links (Hidden on mobile/tablet) -->
-      <div class="hidden lg:flex items-center gap-8 h-20 relative">
-        <a
-          href="/"
-          class="text-xs font-black text-slate-900 hover:text-amber-600 transition-colors uppercase tracking-widest py-2"
+      <!-- Mobile Hamburger Menu Button (Right on mobile) -->
+      <button
+        id="mobile-menu-btn"
+        class="lg:hidden p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-colors cursor-pointer"
+        aria-label="Toggle navigation menu"
+      >
+        <svg
+          id="menu-icon"
+          class="w-5 h-5 text-slate-800"
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          ><line x1="4" x2="20" y1="12" y2="12"></line><line
+            x1="4"
+            x2="20"
+            y1="6"
+            y2="6"></line><line x1="4" x2="20" y1="18" y2="18"></line></svg
         >
-          Home
+        <svg
+          id="close-icon"
+          class="w-5 h-5 text-slate-800 hidden"
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          ><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg
+        >
+      </button>
+
+      <!-- Desktop Links (Hidden on mobile/tablet) -->
+      <div class="hidden lg:flex items-center gap-7 h-[76px] relative">
+        <a
+          href="/ai-studio"
+          class="text-sm font-medium text-slate-600 hover:text-slate-950 transition-colors py-2"
+        >
+          AI Studio
         </a>
 
-        <!-- Services Dropdown -->
+        <!-- Tools Dropdown -->
         <div class="h-full flex items-center relative group">
           <button
-            class="text-xs font-black text-slate-900 hover:text-amber-600 transition-colors uppercase tracking-widest flex items-center gap-1 py-2 cursor-pointer"
+            class="text-sm font-medium text-slate-600 hover:text-slate-950 transition-colors flex items-center gap-1.5 py-2 cursor-pointer"
           >
-            Services
+            Tools
             <svg
-              class="w-3.5 h-3.5 transition-transform duration-200 group-hover:rotate-180"
+              class="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-950 transition-transform duration-200 group-hover:rotate-180"
               xmlns="http://www.w3.org/2000/svg"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              stroke-width="3"
+              stroke-width="2"
               stroke-linecap="round"
               stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg
             >
           </button>
-          <!-- Dropdown Panel (CSS Hover based) -->
+          <!-- Minimalist Dropdown Panel -->
           <div
-            class="absolute top-[60px] left-1/2 -translate-x-1/2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 pointer-events-none group-hover:pointer-events-auto origin-top pt-2"
+            class="absolute top-[64px] left-1/2 -translate-x-1/2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 pointer-events-none group-hover:pointer-events-auto origin-top pt-2"
           >
             <div
-              class="bg-slate-50 border-2 border-slate-950 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] rounded-none overflow-hidden pointer-events-auto w-[640px] p-6 grid grid-cols-2 gap-4"
+              class="bg-white border border-slate-200 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.12)] rounded-2xl overflow-hidden pointer-events-auto w-[560px] p-3 grid grid-cols-2 gap-1.5"
             >
               {
-                Object.entries(SERVICES).map(([slug, s]) => {
-                  let iconSvg = `<svg class="w-4 h-4 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg>`;
+                Object.entries(AI_TOOLS).map(([slug, t]) => {
+                  let iconSvg = `<svg class="w-4 h-4 text-neutral-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg>`;
 
-                  if (s.icon === "Code") {
-                    iconSvg = `<svg class="w-4 h-4 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>`;
-                  } else if (s.icon === "Phone") {
-                    iconSvg = `<svg class="w-4 h-4 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.56 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`;
-                  } else if (s.icon === "MessageSquare") {
-                    iconSvg = `<svg class="w-4 h-4 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
-                  } else if (s.icon === "Globe") {
-                    iconSvg = `<svg class="w-4 h-4 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`;
-                  } else if (s.icon === "MapPin") {
-                    iconSvg = `<svg class="w-4 h-4 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`;
-                  } else if (s.icon === "Layers") {
-                    iconSvg = `<svg class="w-4 h-4 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>`;
-                  } else if (s.icon === "Cpu") {
-                    iconSvg = `<svg class="w-4 h-4 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>`;
-                  } else if (s.icon === "Binary") {
-                    iconSvg = `<svg class="w-4 h-4 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="14" width="4" height="6" rx="2"/><rect x="6" y="4" width="4" height="6" rx="2"/><path d="M6 20h4"/><path d="M14 10h4"/><path d="M6 14h2v6"/><path d="M14 4h2v6"/></svg>`;
-                  } else if (s.icon === "Cloud") {
-                    iconSvg = `<svg class="w-4 h-4 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>`;
-                  } else if (s.icon === "Rocket") {
-                    iconSvg = `<svg class="w-4 h-4 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>`;
-                  } else if (s.icon === "Mic") {
-                    iconSvg = `<svg class="w-4 h-4 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`;
-                  } else if (s.icon === "Image") {
-                    iconSvg = `<svg class="w-4 h-4 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect><circle cx="9" cy="9" r="2"></circle><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"></path></svg>`;
-                  } else if (s.icon === "Play") {
-                    iconSvg = `<svg class="w-4 h-4 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>`;
+                  if (t.icon === "Shirt") {
+                    iconSvg = `<svg class="w-4 h-4 text-neutral-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>`;
+                  } else if (t.icon === "Phone") {
+                    iconSvg = `<svg class="w-4 h-4 text-neutral-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.56 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`;
+                  } else if (t.icon === "Image") {
+                    iconSvg = `<svg class="w-4 h-4 text-neutral-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect><circle cx="9" cy="9" r="2"></circle><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"></path></svg>`;
+                  } else if (t.icon === "Play") {
+                    iconSvg = `<svg class="w-4 h-4 text-neutral-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>`;
                   }
                   return (
                     <a
-                      href={s.path || `/services/${slug}`}
-                      class="p-3 hover:bg-slate-200 transition-colors flex gap-3 group rounded-none"
+                      href={t.path}
+                      class="p-3 hover:bg-slate-50 transition-colors flex items-start gap-3 group rounded-xl"
                     >
-                      <div class="w-8 h-8 bg-amber-500/10 text-amber-600 border border-slate-950/20 flex items-center justify-center shrink-0">
+                      <div class="w-8 h-8 rounded-lg bg-neutral-100 border border-neutral-200/80 flex items-center justify-center shrink-0 mt-0.5">
                         <Fragment set:html={iconSvg} />
                       </div>
                       <div class="flex flex-col gap-0.5">
-                        <span class="text-xs font-black uppercase tracking-wider text-slate-900 transition-colors">
-                          {s.title}
+                        <span class="text-xs font-semibold text-slate-950 transition-colors">
+                          {t.title}
                         </span>
-                        <span class="text-[10px] text-slate-550 leading-normal font-semibold">
-                          {s.shortDesc}
+                        <span class="text-[11px] text-slate-500 leading-snug">
+                          {t.shortDesc}
                         </span>
                       </div>
                     </a>
@@ -110,50 +133,45 @@ import { SERVICES } from "@/lib/seo-data";
         </div>
 
         <a
-          href="/ai-studio"
-          class="text-xs font-black text-slate-900 hover:text-amber-600 transition-colors uppercase tracking-widest py-2"
-        >
-          AI STUDIO
-        </a>
-
-        <a
           href="/pricing"
-          class="text-xs font-black text-slate-900 hover:text-amber-600 transition-colors uppercase tracking-widest py-2"
+          class="text-sm font-medium text-slate-600 hover:text-slate-950 transition-colors py-2"
         >
           Pricing
         </a>
 
-        <!-- AI Credits Display with + Pricing shortcut -->
+        <!-- Minimalist AI Credits Pill -->
         <div
-          class="credits-pill flex items-center gap-2 pl-2.5 pr-1.5 py-1 border-2 border-slate-950 bg-amber-500/10 text-slate-950 select-none ml-4 whitespace-nowrap"
-          title="30 free credits on sign up — click + for plans"
+          class="credits-pill flex items-center gap-2 pl-3 pr-1.5 py-1 rounded-full border border-slate-200 bg-amber-50/60 text-slate-900 select-none ml-2 whitespace-nowrap"
+          title="50 free credits on sign up — click + for plans"
         >
           <svg
-            class="w-3.5 h-3.5 text-amber-600 fill-amber-600 animate-pulse shrink-0"
-            xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 24 24"
-            fill="currentColor"
-            ><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"
-            ></polygon></svg
+            fill="none"
+            class="w-4 h-4 shrink-0"
+            aria-hidden="true"
           >
+            <circle cx="12" cy="12" r="9.5" fill="#FACC15" stroke="#CA8A04" stroke-width="1.8"></circle>
+            <circle cx="12" cy="12" r="6.5" stroke="#A16207" stroke-width="1.2" stroke-opacity="0.45"></circle>
+            <path d="M14.3 9.3a3.3 3.3 0 1 0 0 5.4" stroke="#854D0E" stroke-width="2.1" stroke-linecap="round"></path>
+          </svg>
           <span
-            class="credits-display font-display font-black text-sm text-slate-950 leading-none"
+            class="credits-display text-xs font-semibold text-slate-900 leading-none"
           >
-            30 Credits
+            50 Credits
           </span>
           <a
             href="/pricing"
-            class="w-6 h-6 bg-slate-950 hover:bg-amber-500 text-white hover:text-slate-950 flex items-center justify-center transition-colors shrink-0"
+            class="w-6 h-6 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white flex items-center justify-center transition-colors shrink-0"
             title="Get more credits"
             aria-label="Get more credits"
           >
             <svg
-              class="w-3.5 h-3.5"
+              class="w-3 h-3"
               xmlns="http://www.w3.org/2000/svg"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              stroke-width="3"
+              stroke-width="2.5"
               stroke-linecap="round"
               stroke-linejoin="round"
               ><path d="M5 12h14"></path><path d="M12 5v14"></path></svg
@@ -162,123 +180,81 @@ import { SERVICES } from "@/lib/seo-data";
         </div>
 
         <a
-          href="/ai-studio?mode=i2i"
-          class="bg-slate-900 text-white px-6 py-3 font-black text-xs rounded-none hover:bg-slate-800 transition-all uppercase tracking-widest border-2 border-slate-950 shadow-[3px_3px_0px_0px_rgba(245,158,11,1)] ml-4 whitespace-nowrap flex items-center gap-2"
+          href="/ai-studio?mode=clothing"
+          class="bg-neutral-950 hover:bg-neutral-800 text-white px-5 py-2.5 font-semibold text-xs sm:text-sm rounded-xl transition-colors whitespace-nowrap flex items-center gap-2"
         >
-          <span>Get Started</span>
+          <span class="nav-cta-label">Get Started</span>
           <svg
-            class="w-4 h-4 shrink-0"
+            class="w-3.5 h-3.5 shrink-0"
             xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            stroke-width="3"
+            stroke-width="2"
             stroke-linecap="round"
             stroke-linejoin="round"
             ><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg
           >
         </a>
       </div>
-
-      <!-- Mobile Hamburger Menu Button -->
-      <button
-        id="mobile-menu-btn"
-        class="lg:hidden p-2 border-2 border-slate-950 bg-slate-100 hover:bg-amber-500 transition-colors cursor-pointer"
-        aria-label="Toggle navigation menu"
-      >
-        <svg
-          id="menu-icon"
-          class="w-6 h-6 text-slate-950"
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="3"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          ><line x1="4" x2="20" y1="12" y2="12"></line><line
-            x1="4"
-            x2="20"
-            y1="6"
-            y2="6"></line><line x1="4" x2="20" y1="18" y2="18"></line></svg
-        >
-        <svg
-          id="close-icon"
-          class="w-6 h-6 text-slate-950 hidden"
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="3"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          ><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg
-        >
-      </button>
     </div>
   </nav>
 </div>
 
-<!-- Mobile Drawer -->
+<!-- Minimalist Mobile Drawer -->
 <div
   id="mobile-drawer"
-  class="hidden lg:hidden fixed inset-x-0 top-20 bg-white border-b-2 border-slate-950 z-40 p-6 flex flex-col gap-6 shadow-[0px_4px_10px_rgba(0,0,0,0.1)] max-h-[calc(100vh-80px)] overflow-y-auto"
+  class="hidden lg:hidden fixed inset-x-0 top-[77px] bg-white border-b border-slate-200 z-40 p-6 flex flex-col gap-5 shadow-lg max-h-[calc(100vh-77px)] overflow-y-auto"
 >
-  <div class="flex flex-col gap-4">
-    <a
-      href="/"
-      class="mobile-menu-link text-sm font-black uppercase tracking-widest text-slate-900 hover:text-amber-600 transition-colors py-2 border-b border-slate-100"
-    >
-      Home
-    </a>
+  <div class="flex flex-col gap-1">
     <a
       href="/ai-studio"
-      class="mobile-menu-link text-sm font-black uppercase tracking-widest text-slate-900 hover:text-amber-600 transition-colors py-2 border-b border-slate-100"
+      class="mobile-menu-link text-sm font-medium text-slate-800 hover:text-slate-950 transition-colors py-2.5 border-b border-slate-100"
     >
-      AI STUDIO
+      AI Studio
     </a>
     <a
       href="/ai-studio?view=history"
-      class="mobile-menu-link text-sm font-black uppercase tracking-widest text-slate-900 hover:text-amber-600 transition-colors py-2 border-b border-slate-100"
+      class="mobile-menu-link text-sm font-medium text-slate-800 hover:text-slate-950 transition-colors py-2.5 border-b border-slate-100"
     >
       Task History
     </a>
     <a
       href="/pricing"
-      class="mobile-menu-link text-sm font-black uppercase tracking-widest text-slate-900 hover:text-amber-600 transition-colors py-2 border-b border-slate-100"
+      class="mobile-menu-link text-sm font-medium text-slate-800 hover:text-slate-950 transition-colors py-2.5 border-b border-slate-100"
     >
       Pricing
     </a>
-    <!-- Mobile Services Collapse -->
+    <!-- Mobile Tools Collapse -->
     <div class="flex flex-col">
       <button
-        id="mobile-services-btn"
-        class="text-sm font-black uppercase tracking-widest text-slate-900 hover:text-amber-600 transition-colors py-2 border-b border-slate-100 flex items-center justify-between cursor-pointer"
+        id="mobile-tools-btn"
+        class="text-sm font-medium text-slate-800 hover:text-slate-950 transition-colors py-2.5 border-b border-slate-100 flex items-center justify-between cursor-pointer"
       >
-        <span>Services</span>
+        <span>Tools</span>
         <svg
-          id="mobile-services-chevron"
-          class="w-4 h-4 transition-transform duration-200"
+          id="mobile-tools-chevron"
+          class="w-4 h-4 text-slate-400 transition-transform duration-200"
           xmlns="http://www.w3.org/2000/svg"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          stroke-width="3"
+          stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg
         >
       </button>
       <div
-        id="mobile-services-content"
-        class="hidden pl-4 py-2 flex flex-col gap-2 bg-slate-50 border-l-2 border-amber-500 mt-1"
+        id="mobile-tools-content"
+        class="hidden pl-3 py-2 flex flex-col gap-1 border-l border-slate-200 mt-1"
       >
         {
-          Object.entries(SERVICES).map(([slug, s]) => (
+          Object.entries(AI_TOOLS).map(([, t]) => (
             <a
-              href={s.path || `/services/${slug}`}
-              class="mobile-menu-link text-xs font-bold uppercase py-1.5 text-slate-700 hover:text-amber-600 transition-colors"
+              href={t.path}
+              class="mobile-menu-link text-xs font-medium py-1.5 text-slate-600 hover:text-slate-950 transition-colors"
             >
-              {s.title}
+              {t.title}
             </a>
           ))
         }
@@ -288,33 +264,36 @@ import { SERVICES } from "@/lib/seo-data";
 
   <!-- Mobile AI Credits Display with + Pricing shortcut -->
   <div
-    class="credits-pill flex items-center justify-between gap-2.5 pl-4 pr-2 py-2.5 bg-amber-500/10 border-2 border-slate-950"
+    class="credits-pill flex items-center justify-between gap-2.5 pl-4 pr-2 py-2 rounded-full bg-amber-50/70 border border-slate-200"
   >
-    <div class="flex items-center gap-2.5">
+    <div class="flex items-center gap-2">
       <svg
-        class="w-3.5 h-3.5 text-amber-600 fill-amber-600 animate-pulse shrink-0"
-        xmlns="http://www.w3.org/2000/svg"
         viewBox="0 0 24 24"
-        fill="currentColor"
-        ><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg
+        fill="none"
+        class="w-4 h-4 shrink-0"
+        aria-hidden="true"
       >
-      <span class="credits-display font-display font-black text-base text-slate-950 leading-none">
-        30 Credits
+        <circle cx="12" cy="12" r="9.5" fill="#FACC15" stroke="#CA8A04" stroke-width="1.8"></circle>
+        <circle cx="12" cy="12" r="6.5" stroke="#A16207" stroke-width="1.2" stroke-opacity="0.45"></circle>
+        <path d="M14.3 9.3a3.3 3.3 0 1 0 0 5.4" stroke="#854D0E" stroke-width="2.1" stroke-linecap="round"></path>
+      </svg>
+      <span class="credits-display text-sm font-semibold text-slate-900 leading-none">
+        50 Credits
       </span>
     </div>
     <a
       href="/pricing"
-      class="mobile-menu-link w-8 h-8 bg-slate-950 hover:bg-amber-500 text-white hover:text-slate-950 flex items-center justify-center transition-colors shrink-0"
+      class="mobile-menu-link w-7 h-7 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white flex items-center justify-center transition-colors shrink-0"
       title="Get more credits"
       aria-label="Get more credits"
     >
       <svg
-        class="w-4 h-4"
+        class="w-3.5 h-3.5"
         xmlns="http://www.w3.org/2000/svg"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        stroke-width="3"
+        stroke-width="2.5"
         stroke-linecap="round"
         stroke-linejoin="round"
         ><path d="M5 12h14"></path><path d="M12 5v14"></path></svg
@@ -323,17 +302,17 @@ import { SERVICES } from "@/lib/seo-data";
   </div>
 
   <a
-    href="/ai-studio?mode=i2i"
-    class="mobile-menu-link w-full bg-slate-900 text-white px-6 py-4 font-black text-xs rounded-none hover:bg-slate-800 transition-colors uppercase tracking-widest flex items-center justify-center gap-2 border-2 border-slate-950 shadow-[3px_3px_0px_0px_rgba(245,158,11,1)]"
+    href="/ai-studio?mode=clothing"
+    class="mobile-menu-link w-full bg-neutral-950 hover:bg-neutral-800 text-white px-6 py-3.5 font-semibold text-sm rounded-xl transition-colors flex items-center justify-center gap-2"
   >
-    <span>Get Started</span>
+    <span class="nav-cta-label">Get Started</span>
     <svg
       class="w-4 h-4 shrink-0"
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      stroke-width="3"
+      stroke-width="2"
       stroke-linecap="round"
       stroke-linejoin="round"
       ><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg
@@ -341,11 +320,32 @@ import { SERVICES } from "@/lib/seo-data";
   </a>
 </div>
 
-<!-- Inline script to restore credits from cache synchronously and prevent any paint flicker -->
+<!-- Inline script to restore auth label & credits from cache synchronously and prevent any paint flicker -->
 <script is:inline>
   (function () {
     try {
-      const display = localStorage.getItem("ai_credits_display");
+      var hasProfile = localStorage.getItem("user_profile") !== null;
+      if (hasProfile) {
+        document.querySelectorAll(".nav-cta-label").forEach(function (el) {
+          el.textContent = "Dashboard";
+        });
+      }
+
+      var display = localStorage.getItem("ai_credits_display");
+      var rawQuota = localStorage.getItem("user_quota");
+      if (hasProfile && rawQuota) {
+        var parsedQuota = JSON.parse(rawQuota);
+        var credits =
+          typeof parsedQuota.credits === "number"
+            ? parsedQuota.credits
+            : typeof parsedQuota.total_credits === "number"
+              ? parsedQuota.total_credits
+              : null;
+        if (credits !== null) {
+          display = credits + " Credits";
+        }
+      }
+
       if (display !== null) {
         document.querySelectorAll(".credits-display").forEach(function (el) {
           el.textContent = display;
@@ -387,71 +387,171 @@ import { SERVICES } from "@/lib/seo-data";
     });
   });
 
-  // Services accordion in mobile drawer
-  const servicesBtn = document.getElementById("mobile-services-btn");
-  const servicesContent = document.getElementById("mobile-services-content");
-  const servicesChevron = document.getElementById("mobile-services-chevron");
-  if (servicesBtn && servicesContent && servicesChevron) {
-    servicesBtn.addEventListener("click", () => {
-      const isHidden = servicesContent.classList.contains("hidden");
+  // Tools accordion in mobile drawer
+  const toolsBtn = document.getElementById("mobile-tools-btn");
+  const toolsContent = document.getElementById("mobile-tools-content");
+  const toolsChevron = document.getElementById("mobile-tools-chevron");
+  if (toolsBtn && toolsContent && toolsChevron) {
+    toolsBtn.addEventListener("click", () => {
+      const isHidden = toolsContent.classList.contains("hidden");
       if (isHidden) {
-        servicesContent.classList.remove("hidden");
-        servicesChevron.classList.add("rotate-180");
+        toolsContent.classList.remove("hidden");
+        toolsChevron.classList.add("rotate-180");
       } else {
-        servicesContent.classList.add("hidden");
-        servicesChevron.classList.remove("rotate-180");
+        toolsContent.classList.add("hidden");
+        toolsChevron.classList.remove("rotate-180");
       }
     });
   }
 
-  // Scroll visibility management (hide on scroll down, show on scroll up)
-  let lastScrollY = window.scrollY;
-  const nav = document.getElementById("primary-navigation");
-  window.addEventListener(
-    "scroll",
-    () => {
-      // Keep visible if mobile drawer is open
-      if (drawer && !drawer.classList.contains("hidden")) return;
-      const currentScrollY = window.scrollY;
-      if (currentScrollY <= 80) {
-        nav?.classList.remove("-translate-y-full");
-        nav?.classList.add("translate-y-0");
-      } else if (currentScrollY > lastScrollY) {
-        nav?.classList.remove("translate-y-0");
-        nav?.classList.add("-translate-y-full");
-      } else {
-        nav?.classList.remove("-translate-y-full");
-        nav?.classList.add("translate-y-0");
-      }
-      lastScrollY = currentScrollY;
-    },
-    { passive: true },
-  );
+  function applyAuthAndCreditsUi(
+    isAuthenticated: boolean,
+    credits: number,
+    plan: string = "free"
+  ) {
+    const ctaText = isAuthenticated ? "Dashboard" : "Get Started";
+    const creditText = `${credits} Credits`;
+    const title = !isAuthenticated
+      ? "50 free credits on sign up — click + for plans"
+      : plan === "pro"
+        ? `Amber Pro — ${credits} credits remaining (click + to manage)`
+        : `${credits} credits remaining — click + for more`;
 
-  // Load cached value immediately on initial load / navigation to prevent flicker
-  const cachedDisplay = localStorage.getItem("ai_credits_display");
-  if (cachedDisplay !== null) {
-    document.querySelectorAll(".credits-display").forEach((el) => {
-      el.textContent = cachedDisplay;
+    document.querySelectorAll(".nav-cta-label").forEach((el) => {
+      el.textContent = ctaText;
     });
-  }
-
-  // Listen to studio credit balance updates
-  window.addEventListener("creditsUpdated", ((e: CustomEvent) => {
-    const d = e.detail;
-    if (!d) return;
-    const credits = typeof d.totalCredits === "number" ? d.totalCredits : 30;
-    const text = `${credits} Credits`;
-    const title = d.plan === "pro"
-      ? `Amber Pro — ${credits} credits remaining (click + to manage)`
-      : `${credits} credits remaining — click + for more`;
-
-    localStorage.setItem("ai_credits_display", text);
     document.querySelectorAll(".credits-display").forEach((el) => {
-      el.textContent = text;
+      el.textContent = creditText;
     });
     document.querySelectorAll(".credits-pill").forEach((el) => {
       el.setAttribute("title", title);
     });
+  }
+
+  // Load cached auth & credits immediately on initial load to prevent flicker
+  try {
+    const hasCachedProfile = localStorage.getItem("user_profile") !== null;
+    const rawCachedQuota = localStorage.getItem("user_quota");
+    if (hasCachedProfile && rawCachedQuota) {
+      const parsedQuota = JSON.parse(rawCachedQuota);
+      const cachedCredits =
+        typeof parsedQuota?.credits === "number"
+          ? parsedQuota.credits
+          : typeof parsedQuota?.total_credits === "number"
+            ? parsedQuota.total_credits
+            : 50;
+      applyAuthAndCreditsUi(true, cachedCredits, parsedQuota?.plan || "free");
+    } else if (hasCachedProfile) {
+      const cachedDisplay = localStorage.getItem("ai_credits_display");
+      const parsedCredits = cachedDisplay ? parseInt(cachedDisplay, 10) : 50;
+      applyAuthAndCreditsUi(
+        true,
+        Number.isFinite(parsedCredits) ? parsedCredits : 50,
+        "free"
+      );
+    }
+  } catch {}
+
+  // Listen to studio credit & auth updates (from AITool)
+  window.addEventListener("creditsUpdated", ((e: CustomEvent) => {
+    const d = e.detail;
+    if (!d) return;
+    const credits = typeof d.totalCredits === "number" ? d.totalCredits : 50;
+    const isAuthenticated =
+      typeof d.isAuthenticated === "boolean"
+        ? d.isAuthenticated
+        : localStorage.getItem("user_profile") !== null;
+    const plan = d.plan || "free";
+
+    localStorage.setItem("ai_credits_display", `${credits} Credits`);
+    applyAuthAndCreditsUi(isAuthenticated, credits, plan);
   }) as EventListener);
+
+  // Sync live session & actual credits on marketing/pricing pages (outside /ai-studio)
+  async function syncNavbarSession() {
+    if (window.location.pathname.startsWith("/ai-studio")) return;
+
+    const navEl = document.getElementById("primary-navigation");
+    const apiUrl = navEl?.dataset.apiUrl || "";
+    const localApiUrl = navEl?.dataset.localApiUrl || "";
+    const isLocal =
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1";
+    const activeApiUrl =
+      isLocal && localApiUrl && localApiUrl !== "undefined"
+        ? localApiUrl
+        : apiUrl && apiUrl !== "undefined"
+          ? apiUrl
+          : "";
+
+    if (!activeApiUrl) return;
+
+    try {
+      let res = await fetch(`${activeApiUrl}/users/me`, {
+        credentials: "include",
+      });
+
+      if (res.status === 401 && localStorage.getItem("user_profile") !== null) {
+        try {
+          const refreshRes = await fetch(`${activeApiUrl}/auth/refresh`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+            credentials: "include",
+          });
+          if (refreshRes.ok) {
+            res = await fetch(`${activeApiUrl}/users/me`, {
+              credentials: "include",
+            });
+          }
+        } catch {}
+      }
+
+      if (res.ok) {
+        const data = await res.json();
+        const userPayload = data?.data || data;
+        const name =
+          userPayload?.name ||
+          userPayload?.full_name ||
+          userPayload?.user?.name ||
+          userPayload?.user?.full_name ||
+          userPayload?.email?.split("@")[0] ||
+          userPayload?.user?.email?.split("@")[0] ||
+          "User";
+        const avatar =
+          userPayload?.avatar_url ||
+          userPayload?.picture ||
+          userPayload?.user?.avatar_url ||
+          userPayload?.user?.picture ||
+          null;
+
+        localStorage.setItem("user_profile", JSON.stringify({ name, avatar }));
+
+        const quota = userPayload?.quota;
+        if (quota) {
+          localStorage.setItem("user_quota", JSON.stringify(quota));
+        }
+
+        const credits =
+          typeof quota?.credits === "number"
+            ? quota.credits
+            : typeof quota?.total_credits === "number"
+              ? quota.total_credits
+              : 50;
+        const plan = quota?.plan || "free";
+
+        localStorage.setItem("ai_credits_display", `${credits} Credits`);
+        applyAuthAndCreditsUi(true, credits, plan);
+      } else if (res.status === 401 || res.status === 403) {
+        localStorage.removeItem("user_profile");
+        localStorage.removeItem("user_quota");
+        localStorage.removeItem("user_tasks");
+        localStorage.removeItem("user_task_counts");
+        localStorage.removeItem("ai_credits_display");
+        applyAuthAndCreditsUi(false, 50, "free");
+      }
+    } catch {}
+  }
+
+  syncNavbarSession();
 </script>

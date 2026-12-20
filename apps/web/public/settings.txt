@@ -1,19 +1,19 @@
 ===============================================================================
-AMBERLY DIGITAL - PRODUCTION SITE CONFIGURATION & AGENCY METADATA
+AMBERLY DIGITAL - PRODUCTION SITE CONFIGURATION & METADATA
 ===============================================================================
 File: settings.txt
-Version: 1.0.0
+Version: 1.1.0
 Environment: Production
 Canonical URL: https://amberlydigital.com
-Last Updated: 2026-07-23
+Last Updated: 2026-12-20
 
 -------------------------------------------------------------------------------
 1. SITE IDENTITY & BRAND METADATA
 -------------------------------------------------------------------------------
 Site-Name: Amberly Digital
-Organization: Amberly Digital Agency
-Tagline: Custom AI Agents, Voice Intelligence & Enterprise Workflow Automations
-Category: AI Development & Software Automation Agency
+Organization: Amberly Digital
+Tagline: AI Clothing Photoshoot, Image Generation, Video Creation & 24/7 Voice Agents
+Category: AI Creative & Voice Tools Platform
 Primary-Language: en-US, en-AU
 Framework: Astro SSR + TailwindCSS
 Hosting-Provider: Cloudflare Edge Workers / Pages
@@ -25,22 +25,20 @@ Primary-Contact: hello@amberlydigital.com
 Security-Contact: security@amberlydigital.com
 Support-Hours: 24/7 System Monitoring
 Response-SLA: < 12 Hours (Guaranteed)
-Strategy-Call-Booking: https://amberlydigital.com/#book-a-call
+Custom-Requirements: https://amberlydigital.com/#custom-request
 
 -------------------------------------------------------------------------------
-3. CORE SERVICES & CAPABILITIES
+3. CORE AI TOOLS
 -------------------------------------------------------------------------------
-Service-01: Custom AI Agents & LLM Fine-Tuning
-Service-02: RAG (Retrieval-Augmented Generation) & Knowledge Bases
-Service-03: AI Voice Agents & Telephony Integration
-Service-04: AI Image & Video Generation Studios
-Service-05: Enterprise Workflow Automations & API Middleware
-Service-06: SaaS Product & Startup MVP Architecture
+Tool-01: AI Clothing Photoshoot (https://amberlydigital.com/ai-clothing-photoshoot)
+Tool-02: AI Image Generation (https://amberlydigital.com/free-image-generation)
+Tool-03: AI Video Generation (https://amberlydigital.com/free-video-generation)
+Tool-04: AI Voice Agent (https://amberlydigital.com/ai-voice-agent)
 
 -------------------------------------------------------------------------------
 4. SECURITY, DATA PRIVACY & IP OWNERSHIP
 -------------------------------------------------------------------------------
-IP-Ownership: 100% Client Retained (All source code, fine-tuned models, and assets)
+IP-Ownership: Commercial usage rights on AI Studio outputs
 Data-Privacy-Policy: Strict Private Storage (Zero public LLM model training)
 SSL-Enforcement: Required (HTTPS / TLS 1.3)
 Content-Security-Policy: Enforced
@@ -53,7 +51,6 @@ Security-TXT: https://amberlydigital.com/.well-known/security.txt
 Robots-TXT: https://amberlydigital.com/robots.txt
 Sitemap-XML: https://amberlydigital.com/sitemap.xml
 AEO-Status: Enabled (OAI-SearchBot, ChatGPT-User, PerplexityBot)
-Public-API-Endpoint: https://amberlydigital.com/api/consultations
 
 -------------------------------------------------------------------------------
 6. CACHE & PERFORMANCE STANDARDS
