@@ -90,6 +90,7 @@ async def reserve_generation_quota(
     second_img_url: str | None = None,
     parameters: dict[str, Any] | None = None,
     initial_status: str = "pending",
+    source_brand: str = "amberlydigital",
 ) -> Task:
     """Atomically lock user row, verify credit balance, deduct credits, and insert Task."""
     user_res = await db.execute(
@@ -136,6 +137,7 @@ async def reserve_generation_quota(
         parameters=parameters,
         user_id=user.id,
         credits_charged=spec.credit_cost,
+        source_brand=source_brand,
     )
     db.add(db_task)
     await db.flush()

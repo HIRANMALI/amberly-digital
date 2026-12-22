@@ -214,14 +214,14 @@ export const PricingPlans = ({
                       onClick={onClose}
                       className="block w-full py-2.5 px-5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 text-sm font-semibold text-center transition-colors cursor-pointer"
                     >
-                      Start free with 30 credits
+                      Start free with 50 credits
                     </button>
                   ) : (
                     <a
                       href={closeHref}
                       className="block w-full py-2.5 px-5 rounded-full border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 text-sm font-semibold text-center transition-colors"
                     >
-                      Start free with 30 credits
+                      Start free with 50 credits
                     </a>
                   )}
                 </div>
@@ -238,7 +238,7 @@ export const PricingPlans = ({
                 <ul className="mt-6 space-y-3.5 text-sm text-slate-700 font-medium">
                   <li className="flex items-center gap-3">
                     <Coins className="w-4 h-4 text-slate-500 shrink-0" />
-                    <span>30 free credits on any sign-in</span>
+                    <span>50 free credits on any sign-in</span>
                   </li>
                   <li className="flex items-center gap-3">
                     <ImageIcon className="w-4 h-4 text-slate-500 shrink-0" />
@@ -287,7 +287,7 @@ export const PricingPlans = ({
                       type="button"
                       onClick={() =>
                         setCheckoutNotice(
-                          'Online Pro checkout is launching soon. Start with 30 free credits in Studio or contact us for instant Pro activation.'
+                          'Online Pro checkout is launching soon. Start with 50 free credits in Studio or contact us for instant Pro activation.'
                         )
                       }
                       className="w-full py-2.5 px-5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold flex items-center justify-center gap-2 transition-colors shadow-xs cursor-pointer"

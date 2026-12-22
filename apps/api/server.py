@@ -102,7 +102,9 @@ origins = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
     "https://amberlydigital.com",
-    "https://www.amberlydigital.com"
+    "https://www.amberlydigital.com",
+    "https://amberyen.com",
+    "https://www.amberyen.com",
 ]
 if allowed_origins_env:
     extra_origins = [o.strip() for o in allowed_origins_env.split(",") if o.strip()]

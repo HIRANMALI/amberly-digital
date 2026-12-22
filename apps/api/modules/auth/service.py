@@ -89,14 +89,17 @@ def hash_token(token: str) -> str:
     """Hashes a token for secure database storage."""
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
-async def exchange_google_code(code: str) -> dict:
+async def exchange_google_code(code: str, brand: str = "amberlydigital") -> dict:
     """Exchanges an authorization code for Google tokens."""
+    from core.brands import get_google_oauth_config
+
+    client_id, client_secret, redirect_uri = get_google_oauth_config(brand)
     token_url = "https://oauth2.googleapis.com/token"
     data = {
         "code": code,
-        "client_id": GOOGLE_CLIENT_ID,
-        "client_secret": GOOGLE_CLIENT_SECRET,
-        "redirect_uri": GOOGLE_REDIRECT_URI,
+        "client_id": client_id,
+        "client_secret": client_secret,
+        "redirect_uri": redirect_uri,
         "grant_type": "authorization_code"
     }
     async with httpx.AsyncClient() as client:

@@ -5,7 +5,7 @@ import json
 import logging
 import asyncio
 from datetime import datetime
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, UploadFile, File, Form, HTTPException, Depends, Query, Request
 from fastapi.responses import FileResponse
@@ -17,9 +17,19 @@ from db.database import get_db, AsyncSessionLocal
 from dependencies import get_current_user, require_admin
 from modules.users.models import User, UserRole
 from . import crud, schemas
-from core.moderation import validate_prompt_safety, upload_and_moderate_image
+from core.moderation import (
+    validate_prompt_safety,
+    validate_prompt_safety_async,
+    upload_and_moderate_image,
+)
 
 from core.config import get_api_key, get_working_dir, AVAILABLE_VOICES
+from core.brands import resolve_brand_from_request
+from core.clothing_presets import (
+    SUPPORTED_WORKFLOWS,
+    build_clothing_batch_prompts,
+)
+from utils.image import resolve_closest_aspect_ratio
 from core.pipelines import (
     BasePipeline,
     PipelineShutdown,
@@ -41,6 +51,19 @@ from models.task import (
 )
 
 logger = logging.getLogger(__name__)
+
+MAX_IMAGE_REFERENCES = 5
+MAX_IMAGE_REFERENCE_BYTES = 15 * 1024 * 1024
+
+
+def _cleanup_temp_files(paths: List[str]) -> None:
+    """Best-effort cleanup for temporary uploaded reference image files."""
+    for path in paths:
+        if path and os.path.exists(path):
+            try:
+                os.remove(path)
+            except Exception:
+                pass
 
 # State
 active_connections: Dict[str, WebSocket] = {}
@@ -488,8 +511,18 @@ async def list_tasks(
                 t["prompt"] = dt.prompt[:100] if dt.prompt else ""
                 t["mode"] = "t2v"
             elif dt.task_type == "image":
+                params = dt.parameters or {}
+                ref_urls = params.get("reference_image_urls") or (
+                    [dt.first_img_url] if dt.first_img_url else []
+                )
+                t["reference_image_urls"] = ref_urls
                 t["prompt"] = dt.prompt[:100] if dt.prompt else ""
-                t["mode"] = "t2i"
+                t["mode"] = "i2i" if ref_urls else "t2i"
+                t["tool"] = params.get("tool") or "image"
+                t["workflow"] = params.get("workflow")
+                t["model_category"] = params.get("model_category")
+                t["scene_id"] = params.get("scene_id")
+                t["source_brand"] = getattr(dt, "source_brand", "amberlydigital")
         tasks.append(t)
     category_total = counts[normalized_category or "all"]
     return {
@@ -508,33 +541,43 @@ async def list_tasks(
 # Task Creation Endpoints
 # ═══════════════════════════════════════════════════
 
-@router.post("/image")
-async def create_image_task(
-    request: Request,
-    prompt: str = Form(...),
-    size: str = Form("1024x1024"),
-    resolution: Optional[str] = Form(None),
-    aspect_ratio: Optional[str] = Form(None),
-    image_model: Optional[str] = Form(None),
-    client_task_id: Optional[str] = Form(None),
-    reference_image: UploadFile = File(None),
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
-):
-    """Synchronously generate an image (t2i or i2i) with immediate cancel & refund support."""
-    # 1. Validate prompt for NSFW / prohibited content
-    validate_prompt_safety(prompt, "Prompt")
+_RATIO_TO_SIZE_MAP = {
+    "1:1": "1024x1024",
+    "3:4": "768x1024",
+    "4:3": "1024x768",
+    "2:3": "680x1024",
+    "3:2": "1024x680",
+    "9:16": "576x1024",
+    "16:9": "1024x576",
+}
 
-    if resolution:
-        size = resolution
+
+async def _run_image_generation_task(
+    *,
+    request: Request,
+    generation_prompt: str,
+    stored_prompt: str,
+    size: str,
+    aspect_ratio: Optional[str],
+    image_model: Optional[str],
+    client_task_id: Optional[str],
+    uploaded_refs: List[UploadFile],
+    extra_parameters: Optional[dict[str, Any]],
+    current_user: User,
+    db: AsyncSession,
+    auto_match_ratio: bool = False,
+    num_images: int = 1,
+    generation_prompts: Optional[List[str]] = None,
+) -> dict[str, Any]:
+    """Shared execution flow for Image Studio and AI Clothing Photoshoot tasks."""
     api_key = get_api_key()
     if not api_key:
         raise HTTPException(status_code=400, detail="Please configure API Key first")
 
     from modules.billing.pricing import resolve_image_spec
-    from modules.billing.service import reserve_generation_quota
+    from modules.billing.service import adjust_user_credits, reserve_generation_quota
 
-    spec, denial = resolve_image_spec(image_model, size)
+    spec, denial = resolve_image_spec(image_model, size, num_images=num_images)
     if denial:
         raise HTTPException(status_code=400, detail=denial)
 
@@ -551,14 +594,29 @@ async def create_image_task(
         cancelled_task_ids.discard(cancel_key)
         raise HTTPException(status_code=499, detail="Generation cancelled by user")
 
-    ref_paths = []
-    if reference_image and reference_image.filename:
-        img_bytes = await reference_image.read()
-        if len(img_bytes) > 15 * 1024 * 1024:
+    if len(uploaded_refs) > MAX_IMAGE_REFERENCES:
+        active_image_tasks.pop(task_id, None)
+        cancelled_task_ids.discard(cancel_key)
+        raise HTTPException(
+            status_code=400,
+            detail=f"You can attach up to {MAX_IMAGE_REFERENCES} reference images.",
+        )
+
+    ref_paths: List[str] = []
+    for idx, upload in enumerate(uploaded_refs):
+        img_bytes = await upload.read()
+        if len(img_bytes) > MAX_IMAGE_REFERENCE_BYTES:
+            _cleanup_temp_files(ref_paths)
             active_image_tasks.pop(task_id, None)
             cancelled_task_ids.discard(cancel_key)
-            raise HTTPException(status_code=413, detail="Reference image must be 15 MB or smaller.")
-        upload_path = os.path.join(UPLOAD_DIR, f"tmp_img_{uuid.uuid4().hex[:8]}_{reference_image.filename}")
+            raise HTTPException(
+                status_code=413,
+                detail="Each reference image must be 15 MB or smaller.",
+            )
+        safe_name = os.path.basename(upload.filename or f"ref_{idx}.png")
+        upload_path = os.path.join(
+            UPLOAD_DIR, f"tmp_img_{uuid.uuid4().hex[:8]}_{idx}_{safe_name}"
+        )
         with open(upload_path, "wb") as f:
             f.write(img_bytes)
         ref_paths.append(upload_path)
@@ -566,57 +624,84 @@ async def create_image_task(
     if cancel_event.is_set() or cancel_key in cancelled_task_ids or await request.is_disconnected():
         active_image_tasks.pop(task_id, None)
         cancelled_task_ids.discard(cancel_key)
-        if ref_paths and os.path.exists(ref_paths[0]):
-            try:
-                os.remove(ref_paths[0])
-            except Exception:
-                pass
+        _cleanup_temp_files(ref_paths)
         raise HTTPException(status_code=499, detail="Generation cancelled by user")
+
+    resolved_ratio = aspect_ratio
+    resolved_size = size
+    if auto_match_ratio and ref_paths:
+        try:
+            matched_ratio, matched_size = await asyncio.to_thread(
+                resolve_closest_aspect_ratio, ref_paths[0]
+            )
+            resolved_ratio = matched_ratio
+            if image_model_val != "agnes-image-2.5-flash":
+                resolved_size = matched_size
+        except Exception as ratio_err:
+            logger.warning(f"[ClothingPhotoshoot] Ratio auto-match failed: {ratio_err}")
+            resolved_ratio = resolved_ratio or "3:4"
+    elif resolved_ratio and image_model_val != "agnes-image-2.5-flash":
+        resolved_size = _RATIO_TO_SIZE_MAP.get(resolved_ratio, resolved_size)
 
     from modules.tasks.crud import update_task
     from modules.tasks.schemas import TaskUpdate
 
-    # Reserve quota / credits atomically BEFORE hitting moderation or external Agnes API
+    source_brand = resolve_brand_from_request(request)
+    task_params = {
+        "image_model": image_model_val,
+        "size": resolved_size,
+        "aspect_ratio": resolved_ratio,
+        "quality_tier": spec.quality,
+        "reference_count": len(ref_paths),
+        "num_images": num_images,
+        **(extra_parameters or {}),
+    }
+
     db_task = await reserve_generation_quota(
         db=db,
         user_id=current_user.id,
         spec=spec,
         task_id=task_id,
         task_type="image",
-        prompt=prompt,
+        prompt=stored_prompt,
         duration_seconds=0,
-        parameters={
-            "image_model": image_model_val,
-            "size": size,
-            "aspect_ratio": aspect_ratio,
-            "quality_tier": spec.quality,
-        },
+        parameters=task_params,
         initial_status="running",
+        source_brand=source_brand,
     )
 
-    from core.api.agnes_image import AgnesImageAPI
+    from core.api.agnes_image import AgnesImageAPI, ImageOutput
     image_api = AgnesImageAPI(api_key=api_key, model=image_model_val)
 
     async def _is_user_cancelled() -> bool:
         return cancel_event.is_set() or (cancel_key in cancelled_task_ids) or await request.is_disconnected()
 
     try:
-        # 2. Moderate and upload reference image if present
-        ref_url = ""
+        ref_urls: List[str] = []
         if ref_paths and cloudinary.config().cloud_name:
             try:
-                response = await asyncio.to_thread(
-                    upload_and_moderate_image,
-                    ref_paths[0],
-                    folder=f"agnes_video_tool/{task_id}",
-                    public_id="reference_image"
-                )
-                ref_url = response.get("secure_url", "")
-                if ref_url:
-                    db_task.first_img_url = ref_url
+                for idx, ref_path in enumerate(ref_paths):
+                    public_id = "reference_image" if idx == 0 else f"reference_image_{idx + 1}"
+                    response = await asyncio.to_thread(
+                        upload_and_moderate_image,
+                        ref_path,
+                        folder=f"agnes_video_tool/{task_id}",
+                        public_id=public_id,
+                    )
+                    secure_url = response.get("secure_url", "")
+                    if secure_url:
+                        ref_urls.append(secure_url)
+                if ref_urls:
+                    db_task.first_img_url = ref_urls[0]
+                    if len(ref_urls) > 1:
+                        db_task.second_img_url = ref_urls[1]
+                    db_task.parameters = {
+                        **(db_task.parameters or {}),
+                        "reference_image_urls": ref_urls,
+                    }
                     await db.commit()
             except HTTPException as he:
-                await _fail_and_refund_task(db, task_id, str(he.detail))
+                await _fail_and_refund_task(db, task_id, he.detail)
                 raise
             except asyncio.CancelledError:
                 raise
@@ -626,18 +711,31 @@ async def create_image_task(
         if await _is_user_cancelled():
             raise asyncio.CancelledError("Cancelled before image API call")
 
-        gen_task = asyncio.create_task(
-            image_api.generate_single_image(
-                prompt=prompt,
-                reference_image_paths=ref_paths,
-                size=size,
-                ratio=aspect_ratio,
-            )
+        prompts_for_batch = (
+            generation_prompts
+            if generation_prompts and len(generation_prompts) == num_images
+            else [generation_prompt] * num_images
         )
+
+        async def _generate_batch() -> list[BaseException | ImageOutput]:
+            return await asyncio.gather(
+                *[
+                    image_api.generate_single_image(
+                        prompt=slot_prompt,
+                        reference_image_paths=ref_paths,
+                        size=resolved_size,
+                        ratio=resolved_ratio,
+                    )
+                    for slot_prompt in prompts_for_batch
+                ],
+                return_exceptions=True,
+            )
+
+        gen_task = asyncio.create_task(_generate_batch())
         cancel_wait_task = asyncio.create_task(cancel_event.wait())
         try:
             while not gen_task.done():
-                done, _ = await asyncio.wait(
+                await asyncio.wait(
                     {gen_task, cancel_wait_task},
                     timeout=0.3,
                     return_when=asyncio.FIRST_COMPLETED,
@@ -645,47 +743,91 @@ async def create_image_task(
                 if await _is_user_cancelled():
                     gen_task.cancel()
                     raise asyncio.CancelledError("Cancelled during image generation")
-            output = await gen_task
+            batch_results = await gen_task
         finally:
             cancel_wait_task.cancel()
+
+        valid_outputs: List[ImageOutput] = []
+        first_error: Optional[Exception] = None
+        for item in batch_results:
+            if isinstance(item, ImageOutput):
+                valid_outputs.append(item)
+            elif isinstance(item, Exception) and first_error is None:
+                first_error = item
+
+        if not valid_outputs:
+            raise first_error or RuntimeError("Image generation returned no outputs")
 
         if await _is_user_cancelled():
             raise asyncio.CancelledError("Cancelled before saving image")
 
-        # Upload generated image to Cloudinary for permanent storage
-        cloudinary_url = ""
-        if cloudinary.config().cloud_name:
-            try:
-                logger.info(f"[Cloudinary] Uploading generated image for task {task_id}...")
-                upload_source = output.data
-                if output.fmt == "b64":
-                    upload_source = f"data:image/{output.ext or 'png'};base64,{output.data}"
-                c_res = await asyncio.to_thread(
-                    cloudinary.uploader.upload,
-                    upload_source,
-                    folder=f"agnes_video_tool/{task_id}",
-                    public_id="generated_image",
-                    overwrite=True,
-                    invalidate=True
+        if len(valid_outputs) < num_images:
+            failed_count = num_images - len(valid_outputs)
+            unit_cost = spec.credit_cost // max(1, num_images)
+            partial_refund = failed_count * unit_cost
+            if partial_refund > 0:
+                await adjust_user_credits(
+                    db=db,
+                    user_id=current_user.id,
+                    amount=partial_refund,
+                    action="add",
+                    reason=f"Partial batch refund ({failed_count} of {num_images} image(s) failed)",
+                    actor="system",
+                    idempotency_key=f"partial-refund:{task_id}",
                 )
-                cloudinary_url = c_res.get("secure_url", "")
-                if cloudinary_url:
-                    logger.info(f"[Cloudinary] Generated image uploaded successfully: {cloudinary_url}")
-            except Exception as ce:
-                logger.error(f"[Cloudinary] Failed to upload generated image: {ce}")
+                db_task.credits_charged = max(0, db_task.credits_charged - partial_refund)
+
+        async def _upload_generated_output(
+            idx: int, item_out: ImageOutput
+        ) -> tuple[Optional[str], Optional[str], str, str]:
+            c_url = ""
+            if cloudinary.config().cloud_name:
+                try:
+                    logger.info(
+                        f"[Cloudinary] Uploading generated image {idx + 1}/{len(valid_outputs)} for task {task_id}..."
+                    )
+                    upload_source = item_out.data
+                    if item_out.fmt == "b64":
+                        upload_source = f"data:image/{item_out.ext or 'png'};base64,{item_out.data}"
+                    pub_id = "generated_image" if idx == 0 else f"generated_image_{idx + 1}"
+                    c_res = await asyncio.to_thread(
+                        cloudinary.uploader.upload,
+                        upload_source,
+                        folder=f"agnes_video_tool/{task_id}",
+                        public_id=pub_id,
+                        overwrite=True,
+                        invalidate=True,
+                    )
+                    c_url = c_res.get("secure_url", "")
+                    if c_url:
+                        logger.info(f"[Cloudinary] Generated image uploaded successfully: {c_url}")
+                except Exception as ce:
+                    logger.error(f"[Cloudinary] Failed to upload generated image {idx + 1}: {ce}")
+            item_url = c_url or (item_out.data if item_out.fmt == "url" else None)
+            item_b64 = None if c_url else (item_out.data if item_out.fmt == "b64" else None)
+            item_fmt = "url" if item_url else item_out.fmt
+            return item_url, item_b64, item_fmt, item_out.ext
+
+        uploaded_results = await asyncio.gather(
+            *[_upload_generated_output(idx, out) for idx, out in enumerate(valid_outputs)]
+        )
 
         if await _is_user_cancelled():
             raise asyncio.CancelledError("Cancelled before completing image task")
 
-        # Update database on success
-        url_or_base64 = cloudinary_url or (output.data if output.fmt == "url" else "")
+        primary_url, primary_b64, primary_fmt, primary_ext = uploaded_results[0]
+        all_urls = [u for (u, _, _, _) in uploaded_results if u]
+        if all_urls:
+            db_task.parameters = {
+                **(db_task.parameters or {}),
+                "generated_image_urls": all_urls,
+                "generated_count": len(uploaded_results),
+            }
+
         await update_task(db, db_task, TaskUpdate(
             status="completed",
-            video_url=url_or_base64
+            video_url=primary_url or "",
         ))
-
-        final_url = cloudinary_url or (output.data if output.fmt == "url" else None)
-        final_b64 = None if cloudinary_url else (output.data if output.fmt == "b64" else None)
 
     except HTTPException:
         raise
@@ -700,19 +842,177 @@ async def create_image_task(
     finally:
         active_image_tasks.pop(task_id, None)
         cancelled_task_ids.discard(cancel_key)
-        if ref_paths and os.path.exists(ref_paths[0]):
-            try:
-                os.remove(ref_paths[0])
-            except Exception:
-                pass
+        _cleanup_temp_files(ref_paths)
 
     return {
         "ok": True,
-        "format": "url" if final_url else output.fmt,
-        "ext": output.ext,
-        "url": final_url,
-        "base64": final_b64
+        "task_id": task_id,
+        "format": primary_fmt,
+        "ext": primary_ext,
+        "url": primary_url,
+        "base64": primary_b64,
+        "images": [
+            {"url": u, "base64": b, "format": f, "ext": e}
+            for (u, b, f, e) in uploaded_results
+        ],
+        "requested_count": num_images,
+        "generated_count": len(uploaded_results),
+        "aspect_ratio": resolved_ratio,
+        "prompt_summary": stored_prompt,
     }
+
+
+@router.post("/image")
+async def create_image_task(
+    request: Request,
+    prompt: str = Form(...),
+    size: str = Form("1024x1024"),
+    resolution: Optional[str] = Form(None),
+    aspect_ratio: Optional[str] = Form(None),
+    image_model: Optional[str] = Form(None),
+    client_task_id: Optional[str] = Form(None),
+    reference_images: List[UploadFile] = File(default=[]),
+    reference_image: Optional[UploadFile] = File(None),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Synchronously generate an image (t2i or i2i) with immediate cancel & refund support."""
+    effective_size = resolution or size
+    uploaded_refs: List[UploadFile] = [
+        f for f in (reference_images or []) if f is not None and bool(f.filename)
+    ]
+    if reference_image is not None and reference_image.filename:
+        uploaded_refs.append(reference_image)
+
+    await validate_prompt_safety_async(
+        prompt,
+        "Prompt",
+        has_reference_image=len(uploaded_refs) > 0,
+        context="image",
+    )
+
+    return await _run_image_generation_task(
+        request=request,
+        generation_prompt=prompt,
+        stored_prompt=prompt,
+        size=effective_size,
+        aspect_ratio=aspect_ratio,
+        image_model=image_model,
+        client_task_id=client_task_id,
+        uploaded_refs=uploaded_refs,
+        extra_parameters={"tool": "image"},
+        current_user=current_user,
+        db=db,
+    )
+
+
+@router.post("/clothing-photoshoot")
+async def create_clothing_photoshoot_task(
+    request: Request,
+    workflow: str = Form("flat_lay_to_model"),
+    model_category: str = Form("female"),
+    framing: str = Form("three_quarter"),
+    pose: str = Form("standing_front"),
+    scene_id: str = Form("studio_white"),
+    custom_notes: Optional[str] = Form(None),
+    aspect_ratio: str = Form("auto"),
+    num_images: int = Form(1),
+    image_model: Optional[str] = Form("agnes-image-2.0-flash"),
+    client_task_id: Optional[str] = Form(None),
+    main_garment: Optional[UploadFile] = File(None),
+    secondary_garment: Optional[UploadFile] = File(None),
+    model_reference: Optional[UploadFile] = File(None),
+    reference_images: List[UploadFile] = File(default=[]),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Generate commercial garment photography (On-Model, Ghost Mannequin, or Backdrop Swap)."""
+    normalized_cat = model_category.strip().lower()
+    if custom_notes and custom_notes.strip():
+        await validate_prompt_safety_async(
+            custom_notes,
+            "Styling Notes",
+            has_reference_image=True,
+            context="clothing_photoshoot",
+            is_minor_category=normalized_cat.startswith("kids"),
+        )
+
+    normalized_wf = workflow.strip().lower()
+    if normalized_wf not in SUPPORTED_WORKFLOWS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported workflow '{workflow}'. Allowed: {', '.join(sorted(SUPPORTED_WORKFLOWS))}.",
+        )
+
+    uploaded_refs: List[UploadFile] = []
+    if main_garment is not None and main_garment.filename:
+        uploaded_refs.append(main_garment)
+    has_secondary = bool(secondary_garment is not None and secondary_garment.filename)
+    if has_secondary and secondary_garment is not None:
+        uploaded_refs.append(secondary_garment)
+    has_model_ref = bool(model_reference is not None and model_reference.filename)
+    if has_model_ref and model_reference is not None:
+        uploaded_refs.append(model_reference)
+    for extra in (reference_images or []):
+        if extra is not None and bool(extra.filename):
+            uploaded_refs.append(extra)
+
+    if not uploaded_refs:
+        raise HTTPException(status_code=400, detail="Please upload at least one garment or apparel photo.")
+
+    if not has_secondary and len(uploaded_refs) > 1 and not has_model_ref:
+        has_secondary = True
+
+    normalized_scene = scene_id.strip().lower()
+    if normalized_scene == "custom" and not (custom_notes and custom_notes.strip()):
+        raise HTTPException(
+            status_code=400,
+            detail="Please describe your custom background or environment.",
+        )
+
+    batch_prompts, summary, _ = build_clothing_batch_prompts(
+        num_images=num_images,
+        workflow=normalized_wf,
+        model_category=model_category.strip().lower(),
+        framing=framing.strip().lower(),
+        pose=pose.strip().lower(),
+        scene_id=normalized_scene,
+        custom_notes=custom_notes,
+        has_secondary_garment=has_secondary,
+        has_custom_model_ref=has_model_ref,
+    )
+    generation_prompt = batch_prompts[0]
+    stored_summary = f"{summary} — {custom_notes.strip()[:80]}" if (custom_notes and custom_notes.strip()) else summary
+
+    locked_model = "agnes-image-2.0-flash"
+    raw_ratio = (aspect_ratio or "auto").strip().lower()
+    auto_match = raw_ratio == "auto"
+    explicit_ratio = None if auto_match else aspect_ratio.strip()
+    mapped_size = _RATIO_TO_SIZE_MAP.get(explicit_ratio or "3:4", "768x1024")
+
+    return await _run_image_generation_task(
+        request=request,
+        generation_prompt=generation_prompt,
+        stored_prompt=stored_summary,
+        size=mapped_size,
+        aspect_ratio=explicit_ratio,
+        image_model=locked_model,
+        client_task_id=client_task_id,
+        uploaded_refs=uploaded_refs,
+        extra_parameters={
+            "tool": "clothing_photoshoot",
+            "workflow": normalized_wf,
+            "model_category": model_category.strip().lower(),
+            "framing": framing.strip().lower(),
+            "pose": pose.strip().lower(),
+            "scene_id": normalized_scene,
+        },
+        current_user=current_user,
+        db=db,
+        auto_match_ratio=auto_match,
+        num_images=num_images,
+        generation_prompts=batch_prompts,
+    )
 
 @router.post("/simple")
 async def create_simple_task(
@@ -734,8 +1034,17 @@ async def create_simple_task(
     db: AsyncSession = Depends(get_db)
 ):
     """Create simple video task (Type 1)."""
-    # Validate prompt for NSFW / prohibited content
-    validate_prompt_safety(prompt, "Prompt")
+    # Validate prompt for NSFW / prohibited content (Layer 1 rules + Layer 2 semantic check)
+    has_ref_media = bool(
+        (reference_image is not None and reference_image.filename)
+        or (end_frame_image is not None and end_frame_image.filename)
+    )
+    await validate_prompt_safety_async(
+        prompt,
+        "Prompt",
+        has_reference_image=has_ref_media,
+        context="video",
+    )
     validate_prompt_safety(negative_prompt, "Negative prompt")
 
     if resolution and "x" in resolution:
@@ -791,6 +1100,7 @@ async def create_simple_task(
             "video_quality": spec.quality,
         },
         initial_status="pending",
+        source_brand=resolve_brand_from_request(request),
     )
 
     try:
@@ -823,7 +1133,7 @@ async def create_simple_task(
                     raise HTTPException(status_code=500, detail="Failed to obtain Cloudinary URL for reference image")
                 logger.info(f"[Cloudinary] Reference image uploaded: {ref_url}")
             except HTTPException as he:
-                await _fail_and_refund_task(db, task_id, str(he.detail))
+                await _fail_and_refund_task(db, task_id, he.detail)
                 raise
             except asyncio.CancelledError:
                 raise
@@ -860,7 +1170,7 @@ async def create_simple_task(
                     raise HTTPException(status_code=500, detail="Failed to obtain Cloudinary URL for end frame image")
                 logger.info(f"[Cloudinary] End frame image uploaded: {end_url}")
             except HTTPException as he:
-                await _fail_and_refund_task(db, task_id, str(he.detail))
+                await _fail_and_refund_task(db, task_id, he.detail)
                 raise
             except asyncio.CancelledError:
                 raise
@@ -923,6 +1233,7 @@ async def create_simple_task(
 
 @router.post("/creative")
 async def create_creative_task(
+    request: Request,
     idea: str = Form(...),
     creative_name: str = Form(""),
     user_requirement: str = Form("3 scenes, 10 seconds per scene, cinematic"),
@@ -950,9 +1261,17 @@ async def create_creative_task(
     db: AsyncSession = Depends(get_db)
 ):
     """Create creative long video task (Type 2)."""
-    # Validate prompts for NSFW / prohibited content
-    validate_prompt_safety(idea, "Idea / Prompt")
+    # Validate all prompt-bearing fields for NSFW / prohibited content
+    has_ref_media = bool(reference_image is not None and reference_image.filename)
+    combined_creative = f"{idea.strip()}\nStyle: {style.strip()}" if style and style.strip() else idea
+    await validate_prompt_safety_async(
+        combined_creative,
+        "Idea / Style",
+        has_reference_image=has_ref_media,
+        context="creative_video",
+    )
     validate_prompt_safety(user_requirement, "User Requirements")
+    validate_prompt_safety(creative_name, "Project Title")
 
     api_key = get_api_key()
     if not api_key:
@@ -1033,6 +1352,7 @@ async def create_creative_task(
         duration_seconds=parsed_duration,
         first_img_url=state.reference_image,
         initial_status="pending",
+        source_brand=resolve_brand_from_request(request),
     )
 
     try:
@@ -1052,6 +1372,7 @@ async def create_creative_task(
 
 @router.post("/manuscript")
 async def create_manuscript_task(
+    request: Request,
     manuscript_text: str = Form(...),
     creative_name: str = Form(""),
     video_width: int = Form(768),
@@ -1072,15 +1393,20 @@ async def create_manuscript_task(
     db: AsyncSession = Depends(get_db)
 ):
     """Create manuscript long video task (Type 3)."""
-    # Validate manuscript title / prompt for NSFW / prohibited content
+    if not manuscript_text.strip():
+        raise HTTPException(status_code=400, detail="Manuscript content cannot be empty")
+
+    # Validate manuscript script and title for NSFW / prohibited content
+    await validate_prompt_safety_async(
+        manuscript_text,
+        "Manuscript Script",
+        context="manuscript_video",
+    )
     validate_prompt_safety(creative_name, "Title / Prompt")
 
     api_key = get_api_key()
     if not api_key:
         raise HTTPException(status_code=400, detail="Please configure API Key first")
-
-    if not manuscript_text.strip():
-        raise HTTPException(status_code=400, detail="Manuscript content cannot be empty")
 
     from modules.billing.pricing import resolve_video_spec
     from modules.billing.service import reserve_generation_quota
@@ -1139,6 +1465,7 @@ async def create_manuscript_task(
         prompt=manuscript_text,
         duration_seconds=video_duration,
         initial_status="pending",
+        source_brand=resolve_brand_from_request(request),
     )
 
     try:
@@ -1159,6 +1486,7 @@ async def create_manuscript_task(
 
 @router.post("")
 async def create_task_legacy(
+    request: Request,
     idea: str = Form(...),
     creative_name: str = Form(""),
     user_requirement: str = Form("3 scenes, 10 seconds per scene, cinematic"),
@@ -1175,6 +1503,7 @@ async def create_task_legacy(
 ):
     """Backward compatibility for legacy endpoint, maps to create_creative_task."""
     return await create_creative_task(
+        request=request,
         idea=idea,
         creative_name=creative_name,
         user_requirement=user_requirement,
@@ -1340,12 +1669,21 @@ async def get_task(
         raise HTTPException(status_code=403, detail="Not authorized to view this task")
 
     if db_task.task_type == "image":
+        params = db_task.parameters or {}
+        ref_urls = params.get("reference_image_urls") or (
+            [db_task.first_img_url] if db_task.first_img_url else []
+        )
         return {
             "task_id": db_task.task_id,
             "task_type": "image",
             "status": db_task.status,
             "prompt": db_task.prompt,
             "final_video_file": db_task.video_url,
+            "reference_image_urls": ref_urls,
+            "tool": params.get("tool") or "image",
+            "workflow": params.get("workflow"),
+            "model_category": params.get("model_category"),
+            "scene_id": params.get("scene_id"),
             "dir_name": db_task.task_id,
             "ok": True
         }

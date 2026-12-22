@@ -1,0 +1,1136 @@
+---
+export const prerender = true;
+
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import Navbar from "@/components/Navbar.astro";
+import { Footer } from "@/components/Footer";
+import {
+  HeroBeforeAfterStage,
+  TransformationLab,
+} from "@/components/ClothingShowcaseInteractive";
+import { generateFAQSchema } from "@/lib/seo-data";
+import {
+  ArrowRight,
+  Check,
+  Download,
+  Film,
+  Layers,
+  RefreshCw,
+  SlidersHorizontal,
+  Sparkles,
+  Upload,
+} from "lucide-react";
+
+const title =
+  "AI Clothing Photoshoot & AI Product Photography for Apparel | Amberly Digital";
+const description =
+  "AI photoshoot for clothing brands: turn flat-lay, hanger, and mannequin photos into AI fashion photography, on-model lookbooks, and 3D ghost mannequins—then animate into product videos.";
+
+const faqs = [
+  {
+    q: "What kind of clothing photos can I upload for an AI garment photoshoot?",
+    a: "You can upload flat-lay photos, hanger snaps, physical mannequin shots, or existing model photographs (PNG, JPG, or WebP). Upload a single front photo or pair a front and optional back view.",
+  },
+  {
+    q: "Can I generate images with male, female, and kids models?",
+    a: "Yes. In the Model Shoot workflow you can auto-cast Female, Male, Girl, or Boy models—and choose Full Body, 3/4 Lookbook, or Upper Body framing across six poses (Front Studio, 3/4 Angle, Back View, Walking, Seated, and Casual Editorial).",
+  },
+  {
+    q: "Can I use my own model reference photo?",
+    a: "Yes. In the Flat-Lay to Model workflow you can optionally upload your own Custom Model Photo instead of using auto-cast models.",
+  },
+  {
+    q: "Can I generate front and back clothing views?",
+    a: "Yes. There are dedicated Front Photo and optional Back Photo upload slots, plus a Back View pose option in Model Shoot so back prints, necklines, and cuts stay consistent.",
+  },
+  {
+    q: "Can I change the background of an existing model photograph?",
+    a: "Yes. The Backdrop Swap workflow keeps your original model and outfit untouched while replacing the background with Studio White, Warm Cream, Catalog Gray, Urban Street, Outdoor Park, Concrete Loft, Cafe Editorial, or a Custom Environment description.",
+  },
+  {
+    q: "What is an AI ghost mannequin?",
+    a: "An AI ghost mannequin (3D Shot) removes hangers and visible mannequins from your clothing photo to produce a clean, three-dimensional garment-only packshot. You can choose between Full Garment and Hollow Neckline styles.",
+  },
+  {
+    q: "How many credits does one image cost?",
+    a: "Each generated image costs 4 credits on Amber 2.0 Flash, and you can generate 1 to 4 variations per request. Every new account receives 50 free credits on Google Sign-In (up to 12 generated images), and Amber Pro provides 1,000 monthly credits for $15/month.",
+  },
+  {
+    q: "Can I use the generated images for my e-commerce store?",
+    a: "Yes. You receive commercial usage rights for your online store, marketplaces, lookbooks, social media, and advertising—with export ratios for Square (1:1), Catalog (3:4), Reels (9:16), and Match Original.",
+  },
+  {
+    q: "Can I turn generated photos into videos?",
+    a: "Yes. Any generated clothing photo includes a one-click Animate Video Ad button that sends the image directly into the AI Video Generator to create watermark-free MP4 product videos.",
+  },
+];
+
+const faqSchema = generateFAQSchema(faqs);
+
+const softwareSchema = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "Amber AI Clothing Photoshoot Studio",
+  url: "https://amberlydigital.com/ai-clothing-photoshoot",
+  applicationCategory: "DesignApplication",
+  operatingSystem: "Web",
+  description,
+  featureList: [
+    "Flat-Lay & Hanger to AI Model Photos (Female, Male, Girl, Boy)",
+    "Custom Model Reference Upload",
+    "AI Ghost Mannequin (Full Garment & Hollow Neckline)",
+    "Model Background Replacement (8 Scene Presets + Custom Environment)",
+    "Front & Optional Back Garment Uploads",
+    "1 to 4 Variations per Request (4 Credits per Image)",
+    "Square 1:1, Catalog 3:4, Reels 9:16 & Match Original Formats",
+    "One-Click Handoff to AI Video Generation",
+  ],
+  offers: {
+    "@type": "Offer",
+    price: "0.00",
+    priceCurrency: "USD",
+    description:
+      "50 free credits on sign-up (4 credits per generated image); Amber Pro available at $15/month for 1,000 credits.",
+  },
+  publisher: {
+    "@type": "Organization",
+    name: "Amberly Digital",
+    url: "https://amberlydigital.com",
+  },
+};
+---
+
+<BaseLayout title={title} description={description}>
+  <script type="application/ld+json" set:html={JSON.stringify(faqSchema)} />
+  <script type="application/ld+json" set:html={JSON.stringify(softwareSchema)} />
+
+  <Navbar />
+
+  <main class="bg-white text-slate-950">
+    <!-- =========================================================
+         SECTION 1: MINIMALIST HERO — FREE-STYLE VISUAL COMPOSITION
+         ========================================================= -->
+    <header class="border-b border-slate-200 bg-white relative overflow-hidden">
+      <div class="max-w-7xl mx-auto px-6 lg:px-10 pt-6 pb-12 sm:pt-8 sm:pb-14 lg:pt-10 lg:pb-16">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-10 items-center">
+          <!-- Left Editorial Copy (No badge box above title) -->
+          <div class="lg:col-span-6 space-y-6">
+            <h1 class="text-4xl sm:text-5xl xl:text-[3.75rem] font-bold font-display tracking-tight leading-[1.04] text-slate-950">
+              AI clothing photoshoots{" "}
+              <span class="text-amber-600">from simple garment photos.</span>
+            </h1>
+
+            <p class="text-base sm:text-lg text-slate-500 font-normal leading-relaxed max-w-xl">
+              Upload your garment photo for instant AI fashion photography and AI product photography—model shots, 3D ghost mannequins, and swapped backgrounds without booking a studio.
+            </p>
+
+            <!-- Clean Minimalist CTAs -->
+            <div class="flex flex-wrap items-center gap-3.5 pt-1">
+              <a
+                href="/ai-studio?mode=clothing"
+                data-ga-event="clothing_hero_cta"
+                data-ga-label="create_first_photoshoot"
+                class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold py-3.5 px-7 text-sm rounded-xl transition-colors inline-flex items-center gap-2 shadow-sm"
+              >
+                <span>Create your first photoshoot</span>
+                <ArrowRight className="w-4 h-4" />
+              </a>
+
+              <a
+                href="#how-it-works"
+                class="bg-white hover:bg-slate-50 text-slate-900 font-semibold py-3.5 px-6 text-sm rounded-xl border border-slate-200 hover:border-slate-300 transition-colors inline-flex items-center gap-2"
+              >
+                <span>See how it works</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Right Free-Style Transformation Composition -->
+          <div class="lg:col-span-6">
+            <HeroBeforeAfterStage client:load />
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- =========================================================
+         SECTION 2: THREE WORKFLOWS — MINIMALIST EDITORIAL FLOW
+         ========================================================= -->
+    <section class="border-b border-slate-200 py-24 bg-[#FAF9F5] scroll-reveal">
+      <div class="max-w-7xl mx-auto px-6 lg:px-10">
+        <div class="max-w-2xl mb-16">
+          <p class="text-xs font-medium uppercase tracking-widest text-amber-700 mb-2">
+            What you can create
+          </p>
+          <h2 class="text-3xl sm:text-5xl font-bold font-display tracking-tight text-slate-950 leading-tight">
+            Three shoots built for real garment photos.
+          </h2>
+        </div>
+
+        <!-- WORKFLOW 01: FLAT LAY -> AI MODEL PHOTOS (Minimalist On-Model Focus) -->
+        <div id="flat-lay-to-model" class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center pb-20 border-b border-slate-200 scroll-mt-24">
+          <div class="lg:col-span-7">
+            <div class="relative grid grid-cols-12 gap-5 items-end pt-6">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 180 64"
+                fill="none"
+                class="pointer-events-none absolute left-[24%] top-2 w-[36%] h-14 z-20"
+              >
+                <path
+                  d="M 10 56 C 46 8, 126 6, 166 24"
+                  stroke="#0F172A"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M 157 27 L 168 25 L 162 15"
+                  stroke="#0F172A"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+
+              <div class="col-span-5 bg-white rounded-2xl p-2 border border-slate-200 shadow-[0_12px_30px_-10px_rgba(15,23,42,0.08)]">
+                <div class="aspect-[4/5] rounded-xl overflow-hidden bg-slate-100">
+                  <img
+                    src="/images/clothing/before-model-shoot.jpg"
+                    alt="Flat-lay beige linen shirt uploaded to AI Clothing Photoshoot"
+                    loading="lazy"
+                    class="w-full h-full object-cover"
+                  />
+                </div>
+                <div class="pt-2 px-1 flex items-center justify-between text-[11px] font-medium text-slate-500">
+                  <span>Input</span>
+                  <span>Flat-lay</span>
+                </div>
+              </div>
+
+              <div class="col-span-7 bg-white rounded-2xl p-2.5 border border-slate-200 shadow-[0_24px_50px_-15px_rgba(15,23,42,0.14)]">
+                <div class="aspect-[4/5] rounded-xl overflow-hidden bg-slate-100">
+                  <img
+                    src="/images/clothing/after-model-shoot.jpg"
+                    alt="Same beige linen shirt styled on a male fashion model"
+                    loading="lazy"
+                    class="w-full h-full object-cover object-top"
+                  />
+                </div>
+                <div class="pt-2.5 px-1 flex items-center justify-between text-[11px] font-semibold text-slate-800">
+                  <span>With AI model</span>
+                  <span class="text-slate-400 font-normal">Lookbook</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 space-y-6">
+            <div class="space-y-3">
+              <span class="text-xs font-semibold text-amber-700 block">
+                01 · Flat Lay to Model
+              </span>
+              <h3 class="text-2xl sm:text-3xl font-bold font-display tracking-tight text-slate-950 leading-snug">
+                Dressed on real-looking models.
+              </h3>
+              <p class="text-sm sm:text-base text-slate-500 leading-relaxed">
+                Show real fit, drape, and movement on human models—without casting talent or booking a studio.
+              </p>
+            </div>
+
+            <!-- Clean Minimalist Spec List (Distinct to On-Model) -->
+            <dl class="divide-y divide-slate-200 border-t border-b border-slate-200 text-xs">
+              <div class="py-2.5 flex items-center justify-between gap-4">
+                <dt class="text-slate-400 font-medium">Model cast</dt>
+                <dd class="text-slate-900 font-semibold text-right">Female, Male, Girl, Boy, or Custom upload</dd>
+              </div>
+              <div class="py-2.5 flex items-center justify-between gap-4">
+                <dt class="text-slate-400 font-medium">Framing</dt>
+                <dd class="text-slate-900 font-semibold text-right">Full Body, 3/4 Lookbook, Upper Body</dd>
+              </div>
+              <div class="py-2.5 flex items-center justify-between gap-4">
+                <dt class="text-slate-400 font-medium">Poses</dt>
+                <dd class="text-slate-900 font-semibold text-right">Front, 3/4, Walking, Seated, Casual, Back</dd>
+              </div>
+            </dl>
+
+            <div class="flex flex-wrap items-center gap-5">
+              <a
+                href="/ai-studio?mode=clothing&workflow=flat_lay_to_model"
+                class="bg-slate-950 hover:bg-slate-800 text-white font-semibold py-2.5 px-5 text-xs sm:text-sm rounded-xl transition-colors inline-flex items-center gap-2"
+              >
+                <span>Try on-model shoot</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <!-- WORKFLOW 02: HANGER / MANNEQUIN -> 3D GHOST MANNEQUIN (Minimalist Product-Only Focus) -->
+        <div id="ai-ghost-mannequin" class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center pt-20 scroll-mt-24">
+          <div class="lg:col-span-5 space-y-6 order-2 lg:order-1">
+            <div class="space-y-3">
+              <span class="text-xs font-semibold text-amber-700 block">
+                02 · 3D Ghost Mannequin (No Model)
+              </span>
+              <h3 class="text-2xl sm:text-3xl font-bold font-display tracking-tight text-slate-950 leading-snug">
+                3D garment-only product shots.
+              </h3>
+              <p class="text-sm sm:text-base text-slate-500 leading-relaxed">
+                Remove hangers and mannequins altogether—keeping pure 3D garment volume for uniform Shopify and Amazon catalog grids.
+              </p>
+            </div>
+
+            <!-- Clean Minimalist Spec List (Distinct to 3D Packshots) -->
+            <dl class="divide-y divide-slate-200 border-t border-b border-slate-200 text-xs">
+              <div class="py-2.5 flex items-center justify-between gap-4">
+                <dt class="text-slate-400 font-medium">Subject</dt>
+                <dd class="text-slate-900 font-semibold text-right">Garment only — zero visible model or hanger</dd>
+              </div>
+              <div class="py-2.5 flex items-center justify-between gap-4">
+                <dt class="text-slate-400 font-medium">Packshot styles</dt>
+                <dd class="text-slate-900 font-semibold text-right">Full Garment or Hollow Neckline</dd>
+              </div>
+              <div class="py-2.5 flex items-center justify-between gap-4">
+                <dt class="text-slate-400 font-medium">Best for</dt>
+                <dd class="text-slate-900 font-semibold text-right">Clean white PDP thumbnails &amp; marketplaces</dd>
+              </div>
+            </dl>
+
+            <div class="flex flex-wrap items-center gap-5">
+              <a
+                href="/ai-studio?mode=clothing&workflow=ghost_mannequin"
+                class="bg-slate-950 hover:bg-slate-800 text-white font-semibold py-2.5 px-5 text-xs sm:text-sm rounded-xl transition-colors inline-flex items-center gap-2"
+              >
+                <span>Create 3D shot</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          </div>
+
+          <div class="lg:col-span-7 order-1 lg:order-2">
+            <div class="relative grid grid-cols-12 gap-5 items-center pt-6">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 180 64"
+                fill="none"
+                class="pointer-events-none absolute left-[24%] top-0 w-[36%] h-14 z-20"
+              >
+                <path
+                  d="M 10 56 C 46 8, 126 6, 166 24"
+                  stroke="#0F172A"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M 157 27 L 168 25 L 162 15"
+                  stroke="#0F172A"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+
+              <div class="col-span-5 bg-white rounded-2xl p-2 border border-slate-200 shadow-[0_12px_30px_-10px_rgba(15,23,42,0.08)]">
+                <div class="aspect-[4/5] rounded-xl overflow-hidden bg-slate-100">
+                  <img
+                    src="/images/clothing/before-3d-shot.jpg"
+                    alt="Olive green knit polo hanging on a wooden hanger"
+                    loading="lazy"
+                    class="w-full h-full object-cover"
+                  />
+                </div>
+                <div class="pt-2 px-1 flex items-center justify-between text-[11px] font-medium text-slate-500">
+                  <span>Input</span>
+                  <span>On hanger</span>
+                </div>
+              </div>
+
+              <div class="col-span-7 bg-white rounded-2xl p-2.5 border border-slate-200 shadow-[0_24px_50px_-15px_rgba(15,23,42,0.14)]">
+                <div class="aspect-[4/5] rounded-xl overflow-hidden bg-white">
+                  <img
+                    src="/images/clothing/after-3d-shot.jpg"
+                    alt="Same green knit polo converted into a 3D ghost mannequin product image"
+                    loading="lazy"
+                    class="w-full h-full object-cover"
+                  />
+                </div>
+                <div class="pt-2.5 px-1 flex items-center justify-between text-[11px] font-semibold text-slate-800">
+                  <span>3D Ghost Shot</span>
+                  <span class="text-slate-400 font-normal">Garment only</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- WORKFLOW 03: FULL-BLEED TRUE BLACK BACKGROUND SECTION -->
+    <section class="bg-neutral-950 text-white py-24 border-b border-neutral-800 scroll-reveal">
+      <div class="max-w-7xl mx-auto px-6 lg:px-10">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+          <div class="lg:col-span-5 space-y-6">
+            <div class="space-y-3">
+              <span class="text-xs font-semibold text-amber-400 block">
+                03 · Background Swap
+              </span>
+              <h3 class="text-2xl sm:text-4xl font-bold font-display tracking-tight leading-tight text-white">
+                Swap any background. Keep the outfit.
+              </h3>
+              <p class="text-sm sm:text-base text-neutral-400 leading-relaxed">
+                Change plain studio walls into clean catalog or editorial backgrounds while preserving the exact model, pose, and clothing.
+              </p>
+            </div>
+
+            <dl class="divide-y divide-neutral-800 border-t border-b border-neutral-800 text-xs">
+              <div class="py-2.5 flex items-center justify-between gap-4">
+                <dt class="text-neutral-400 font-medium">Catalog scenes</dt>
+                <dd class="text-white font-semibold text-right">Studio White, Warm Cream, Catalog Gray</dd>
+              </div>
+              <div class="py-2.5 flex items-center justify-between gap-4">
+                <dt class="text-neutral-400 font-medium">Lifestyle &amp; custom</dt>
+                <dd class="text-white font-semibold text-right">Street, Park, Loft, Cafe, or Custom prompt</dd>
+              </div>
+            </dl>
+
+            <div>
+              <a
+                href="/ai-studio?mode=clothing&workflow=backdrop_cleanup"
+                class="bg-amber-400 hover:bg-amber-300 text-neutral-950 font-semibold py-3 px-6 text-xs sm:text-sm rounded-xl transition-colors inline-flex items-center gap-2"
+              >
+                <span>Swap background now</span>
+                <ArrowRight className="w-4 h-4" />
+              </a>
+            </div>
+          </div>
+
+          <div class="lg:col-span-7">
+            <div class="relative grid grid-cols-2 gap-5 pt-6">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 180 56"
+                fill="none"
+                class="pointer-events-none absolute left-[26%] -top-1 w-[48%] h-12 z-20"
+              >
+                <path
+                  d="M 12 48 C 48 6, 132 6, 168 42"
+                  stroke="#FBBF24"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M 157 42 L 169 43 L 165 31"
+                  stroke="#FBBF24"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+
+              <div class="bg-neutral-900 rounded-2xl border border-neutral-800 p-2">
+                <div class="aspect-[4/5] rounded-xl overflow-hidden">
+                  <img
+                    src="/images/clothing/before-backdrop-swap.jpg"
+                    alt="Model wearing olive utility jacket against plain gray studio wall"
+                    loading="lazy"
+                    class="w-full h-full object-cover object-top"
+                  />
+                </div>
+                <span class="block pt-2 px-1 text-[11px] font-medium text-neutral-400">
+                  Original · Plain studio
+                </span>
+              </div>
+              <div class="bg-white text-neutral-950 rounded-2xl p-2">
+                <div class="aspect-[4/5] rounded-xl overflow-hidden">
+                  <img
+                    src="/images/clothing/after-backdrop-swap.jpg"
+                    alt="Same model and olive utility jacket placed in golden-hour outdoor park backdrop"
+                    loading="lazy"
+                    class="w-full h-full object-cover object-top"
+                  />
+                </div>
+                <span class="block pt-2 px-1 text-[11px] font-semibold text-neutral-900">
+                  Background swapped · Outdoor park
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SECTION 3: EXPERIENCE THE TRANSFORMATIONS (INTERACTIVE LAB)
+         ========================================================= -->
+    <section class="border-b border-slate-200 py-24 bg-white scroll-reveal">
+      <div class="max-w-7xl mx-auto px-6 lg:px-10 space-y-10">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
+          <div class="max-w-2xl">
+            <p class="text-xs font-medium uppercase tracking-widest text-amber-700 mb-2">
+              Experience the transformations
+            </p>
+            <h2 class="text-3xl sm:text-5xl font-bold font-display tracking-tight text-slate-950 leading-tight">
+              Drag to inspect garment fidelity.
+            </h2>
+          </div>
+          <p class="text-sm text-slate-500 max-w-md leading-relaxed">
+            Switch between real garment categories or explore all 6 studio poses on the same outfit—not just a simple background cutout.
+          </p>
+        </div>
+
+        <TransformationLab client:visible />
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SECTION 4: HOW IT WORKS (OPEN MINIMALIST 3-STEP FLOW)
+         ========================================================= -->
+    <section
+      id="how-it-works"
+      class="border-b border-slate-200 py-24 bg-[#FAF9F5] scroll-reveal"
+    >
+      <div class="max-w-7xl mx-auto px-6 lg:px-10">
+        <div class="max-w-xl mb-14">
+          <p class="text-xs font-medium uppercase tracking-widest text-amber-700 mb-2">
+            How it works
+          </p>
+          <h2 class="text-3xl sm:text-4xl font-bold font-display tracking-tight text-slate-950">
+            Three simple steps.
+          </h2>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-10 lg:gap-12">
+          <!-- Step 1 -->
+          <div class="space-y-5 pt-5 border-t border-slate-300">
+            <div class="flex items-center gap-2.5">
+              <span class="text-xs font-mono font-semibold text-amber-700">01</span>
+              <h3 class="text-lg font-bold font-display text-slate-950">
+                Upload your garment
+              </h3>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div class="rounded-xl overflow-hidden bg-white aspect-[4/5] border border-slate-200/80">
+                <img
+                  src="/images/clothing/demo-kids-before.jpg"
+                  alt="Flat-lay garment upload example"
+                  loading="lazy"
+                  class="w-full h-full object-cover"
+                />
+              </div>
+              <div class="rounded-xl overflow-hidden bg-white aspect-[4/5] border border-slate-200/80">
+                <img
+                  src="/images/clothing/before-3d-shot.jpg"
+                  alt="Hanger garment upload example"
+                  loading="lazy"
+                  class="w-full h-full object-cover"
+                />
+              </div>
+            </div>
+            <p class="text-sm text-slate-500 leading-relaxed">
+              Drop a flat-lay, hanger, mannequin, or model photo (front and optional back).
+            </p>
+          </div>
+
+          <!-- Step 2 -->
+          <div class="space-y-5 pt-5 border-t border-slate-300">
+            <div class="flex items-center gap-2.5">
+              <span class="text-xs font-mono font-semibold text-amber-700">02</span>
+              <h3 class="text-lg font-bold font-display text-slate-950">
+                Pick style &amp; scene
+              </h3>
+            </div>
+            <div class="grid grid-cols-3 gap-2.5">
+              {[
+                { label: "Full", img: "/images/clothing/framing-full-body.jpg" },
+                { label: "3/4", img: "/images/clothing/framing-three-quarter.jpg" },
+                { label: "Upper", img: "/images/clothing/framing-upper-body.jpg" },
+              ].map((f) => (
+                <div>
+                  <div class="rounded-xl overflow-hidden bg-white aspect-[3/4] border border-slate-200/80">
+                    <img
+                      src={f.img}
+                      alt={`${f.label} framing option`}
+                      loading="lazy"
+                      class="w-full h-full object-cover object-top"
+                    />
+                  </div>
+                  <span class="block text-[11px] font-medium text-slate-500 text-center mt-1.5">
+                    {f.label}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <p class="text-sm text-slate-500 leading-relaxed">
+              Choose Model Shoot, 3D Shot, or Backdrop Swap—plus pose, scene, and format.
+            </p>
+          </div>
+
+          <!-- Step 3 -->
+          <div class="space-y-5 pt-5 border-t border-slate-300">
+            <div class="flex items-center gap-2.5">
+              <span class="text-xs font-mono font-semibold text-amber-700">03</span>
+              <h3 class="text-lg font-bold font-display text-slate-950">
+                Download or animate
+              </h3>
+            </div>
+            <div class="rounded-xl overflow-hidden bg-white aspect-[4/3] border border-slate-200/80 relative">
+              <img
+                src="/images/clothing/demo-dress-after.jpg"
+                alt="Final generated lookbook ready to download or animate"
+                loading="lazy"
+                class="w-full h-full object-cover object-top"
+              />
+              <div class="absolute inset-x-3 bottom-3 flex items-center gap-1.5">
+                <span class="px-2.5 py-1 rounded-lg bg-white/95 text-slate-900 text-[11px] font-semibold shadow-sm">
+                  Download
+                </span>
+                <span class="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-semibold shadow-sm">
+                  Animate Video
+                </span>
+              </div>
+            </div>
+            <p class="text-sm text-slate-500 leading-relaxed">
+              Save store-ready photos in 1–4 variations or send straight to AI Video.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SECTION 5: POSSIBILITIES ACROSS CLOTHING CATEGORIES
+         ========================================================= -->
+    <section class="border-b border-slate-200 py-24 bg-white scroll-reveal">
+      <div class="max-w-7xl mx-auto px-6 lg:px-10">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end mb-12">
+          <div class="lg:col-span-7">
+            <p class="text-xs font-medium uppercase tracking-widest text-amber-700 mb-2">
+              Catalog versatility
+            </p>
+            <h2 class="text-3xl sm:text-5xl font-bold font-display tracking-tight text-slate-950 leading-tight">
+              Built for every apparel category.
+            </h2>
+          </div>
+          <div class="lg:col-span-5">
+            <p class="text-sm text-slate-500 leading-relaxed">
+              Generate cohesive imagery across your catalog—from womenswear and menswear to kidswear, ethnic silhouettes, and everyday essentials. Best results come from well-lit, unobstructed garment photos.
+            </p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-12 gap-5">
+          <!-- Women's Fashion -->
+          <div class="col-span-2 lg:col-span-4 border border-slate-200 rounded-2xl bg-[#FAF9F5] overflow-hidden flex flex-col">
+            <div class="aspect-[3/4] overflow-hidden">
+              <img
+                src="/images/clothing/demo-dress-after.jpg"
+                alt="Womenswear linen wrap dress AI fashion lookbook"
+                loading="lazy"
+                class="w-full h-full object-cover object-top"
+              />
+            </div>
+            <div class="p-5 bg-white border-t border-slate-200">
+              <h3 class="text-base font-bold font-display text-slate-950">Women's fashion</h3>
+              <p class="text-xs text-slate-500 mt-1">Dresses, blouses, co-ords, and seasonal editorial lookbooks.</p>
+            </div>
+          </div>
+
+          <!-- Center Stack -->
+          <div class="col-span-2 lg:col-span-4 grid grid-rows-2 gap-5">
+            <div class="border border-slate-200 rounded-2xl bg-[#FAF9F5] grid grid-cols-12 overflow-hidden">
+              <div class="col-span-5 overflow-hidden">
+                <img
+                  src="/images/clothing/category-streetwear.jpg"
+                  alt="Men's washed charcoal streetwear hoodie lookbook"
+                  loading="lazy"
+                  class="w-full h-full object-cover object-top"
+                />
+              </div>
+              <div class="col-span-7 p-5 bg-white flex flex-col justify-center">
+                <span class="text-xs font-medium text-amber-700">Men's &amp; streetwear</span>
+                <h3 class="text-base font-bold font-display text-slate-950 mt-1">
+                  Hoodies, shirts &amp; outerwear
+                </h3>
+                <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                  Cast male models in urban concrete or clean studio settings.
+                </p>
+              </div>
+            </div>
+
+            <div class="border border-slate-200 rounded-2xl bg-[#FAF9F5] grid grid-cols-12 overflow-hidden">
+              <div class="col-span-5 overflow-hidden">
+                <img
+                  src="/images/clothing/ghost-hollow.jpg"
+                  alt="3D hollow neckline ghost mannequin green shirt packshot"
+                  loading="lazy"
+                  class="w-full h-full object-cover"
+                />
+              </div>
+              <div class="col-span-7 p-5 bg-white flex flex-col justify-center">
+                <span class="text-xs font-medium text-amber-700">Casual &amp; basics</span>
+                <h3 class="text-base font-bold font-display text-slate-950 mt-1">
+                  3D catalog packshots
+                </h3>
+                <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                  Clean hollow-neck and full-garment shots for tees, knits, and polos.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Stack -->
+          <div class="col-span-2 lg:col-span-4 grid grid-cols-2 lg:grid-cols-1 lg:grid-rows-2 gap-5">
+            <div class="border border-slate-200 rounded-2xl bg-[#FAF9F5] grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+              <div class="lg:col-span-5 aspect-[3/4] lg:aspect-auto overflow-hidden">
+                <img
+                  src="/images/clothing/demo-kids-after.jpg"
+                  alt="Kidswear mustard fleece set on child model"
+                  loading="lazy"
+                  class="w-full h-full object-cover object-top"
+                />
+              </div>
+              <div class="lg:col-span-7 p-5 bg-white flex flex-col justify-center">
+                <span class="text-xs font-medium text-amber-700">Kidswear</span>
+                <h3 class="text-base font-bold font-display text-slate-950 mt-1">
+                  Girl &amp; boy models
+                </h3>
+                <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                  Turn flat-lay children's sets into natural studio photos without organizing child shoots.
+                </p>
+              </div>
+            </div>
+
+            <div class="border border-slate-200 rounded-2xl bg-[#FAF9F5] grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+              <div class="lg:col-span-5 aspect-[3/4] lg:aspect-auto overflow-hidden">
+                <img
+                  src="/images/clothing/category-ethnic.jpg"
+                  alt="Ethnic wear embroidered kurta set studio lookbook"
+                  loading="lazy"
+                  class="w-full h-full object-cover object-top"
+                />
+              </div>
+              <div class="lg:col-span-7 p-5 bg-white flex flex-col justify-center">
+                <span class="text-xs font-medium text-amber-700">Ethnic &amp; occasion</span>
+                <h3 class="text-base font-bold font-display text-slate-950 mt-1">
+                  Kurtas, tunics &amp; sets
+                </h3>
+                <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                  Pair front and back photos for intricate embroidery and coordinated outfits.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SECTION 6: BUILT FOR E-COMMERCE + AI VIDEO PIPELINE
+         ========================================================= -->
+    <section class="border-b border-slate-200 py-24 bg-[#FAF9F5] scroll-reveal">
+      <div class="max-w-7xl mx-auto px-6 lg:px-10">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          <div class="lg:col-span-6 space-y-6">
+            <p class="text-xs font-medium uppercase tracking-widest text-amber-700">
+              Built for e-commerce &amp; social ads
+            </p>
+            <h2 class="text-3xl sm:text-5xl font-bold font-display tracking-tight text-slate-950 leading-tight">
+              Every asset a store needs—including video ads.
+            </h2>
+            <p class="text-sm sm:text-base text-slate-500 leading-relaxed">
+              Built as an AI photoshoot for clothing stores—export marketplace-ready formats from one session, then click <strong class="text-slate-900">Animate Video Ad</strong> to send any lookbook straight to our AI Video Generator.
+            </p>
+
+            <div class="grid grid-cols-2 gap-3 text-xs font-medium text-slate-700">
+              {[
+                "Product listing packshots (1:1)",
+                "Catalog lookbooks (3:4)",
+                "Collection hero banners",
+                "Lifestyle backdrop creatives",
+                "Reels & TikTok creatives (9:16)",
+                "Watermark-free video ads (MP4)",
+              ].map((item) => (
+                <div class="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 flex items-center gap-2">
+                  <Check className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <span>{item}</span>
+                </div>
+              ))}
+            </div>
+
+            <div class="flex flex-wrap items-center gap-5 pt-2">
+              <a
+                href="/ai-studio?mode=clothing"
+                class="bg-slate-950 hover:bg-slate-800 text-white font-semibold py-3 px-6 text-sm rounded-xl transition-colors inline-flex items-center gap-2"
+              >
+                <span>Start creating assets</span>
+                <ArrowRight className="w-4 h-4" />
+              </a>
+              <a
+                href="/free-video-generation"
+                class="text-xs font-semibold text-slate-600 hover:text-slate-950 underline underline-offset-4 inline-flex items-center gap-1.5"
+              >
+                <Film className="w-3.5 h-3.5" />
+                <span>About AI Video Generator</span>
+              </a>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6">
+            <div class="bg-neutral-950 rounded-3xl p-5 sm:p-6 text-white shadow-[0_24px_60px_-15px_rgba(0,0,0,0.28)] space-y-4">
+              <div class="flex items-center justify-between text-xs text-neutral-400 border-b border-neutral-800 pb-3">
+                <span class="font-semibold text-amber-400">
+                  Photo → AI Video Handoff
+                </span>
+                <span>720p · 1080p · 2K MP4</span>
+              </div>
+
+              <div class="relative grid grid-cols-12 gap-3 items-center pt-5">
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 160 48"
+                  fill="none"
+                  class="pointer-events-none absolute left-[22%] -top-1 w-[36%] h-10 z-20"
+                >
+                  <path
+                    d="M 8 40 C 40 6, 114 6, 148 32"
+                    stroke="#FBBF24"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                  />
+                  <path
+                    d="M 139 33 L 150 34 L 146 23"
+                    stroke="#FBBF24"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+
+                <div class="col-span-4 rounded-xl border border-neutral-800 bg-neutral-900 p-1.5">
+                  <img
+                    src="/images/clothing/pose-walking.jpg"
+                    alt="Generated model lookbook shot ready for animation"
+                    loading="lazy"
+                    class="w-full aspect-[3/4] object-cover object-top rounded-lg"
+                  />
+                  <span class="block text-[10px] text-neutral-400 text-center pt-1.5">
+                    1. Clothing photo
+                  </span>
+                </div>
+                <div class="col-span-1 flex justify-center text-amber-400 text-sm font-semibold">
+                  →
+                </div>
+                <div class="col-span-7 rounded-xl border border-neutral-800 bg-black overflow-hidden">
+                  <video
+                    src="/videos/video-gen-desktop-video.mp4"
+                    autoplay
+                    loop
+                    muted
+                    playsinline
+                    class="w-full aspect-video object-cover"
+                  ></video>
+                  <span class="block text-[10px] text-amber-300 text-center py-1.5 bg-neutral-900">
+                    2. Watermark-free video ad
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SECTION 7: TRY THE ACTUAL CLOTHING STUDIO
+         ========================================================= -->
+    <section class="border-b border-neutral-800 py-24 bg-neutral-950 text-white scroll-reveal">
+      <div class="max-w-7xl mx-auto px-6 lg:px-10">
+        <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12">
+          <div class="max-w-2xl">
+            <p class="text-xs font-medium uppercase tracking-widest text-amber-400 mb-2">
+              /ai-studio?mode=clothing
+            </p>
+            <h2 class="text-3xl sm:text-5xl font-bold font-display tracking-tight leading-tight">
+              Try the actual Clothing Photoshoot Studio.
+            </h2>
+          </div>
+          <a
+            href="/ai-studio?mode=clothing"
+            data-ga-event="clothing_studio_preview_cta"
+            data-ga-label="open_clothing_studio"
+            class="bg-amber-400 hover:bg-amber-300 text-neutral-950 font-semibold py-3.5 px-7 text-sm rounded-xl transition-colors inline-flex items-center gap-2 self-start lg:self-auto shrink-0"
+          >
+            <span>Open Clothing Studio</span>
+            <ArrowRight className="w-4 h-4" />
+          </a>
+        </div>
+
+        <div class="rounded-2xl border border-neutral-800 bg-white text-slate-950 grid grid-cols-1 lg:grid-cols-12 overflow-hidden shadow-2xl">
+          <div class="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-slate-200 p-6 space-y-5 bg-white">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+              <span class="text-xs font-semibold text-slate-950">
+                Studio controls
+              </span>
+              <span class="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-full px-2.5 py-0.5">
+                Amber 2.0 Flash · 4c/img
+              </span>
+            </div>
+
+            <div class="space-y-2.5 text-xs">
+              <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between">
+                <span class="font-medium text-slate-700 inline-flex items-center gap-2">
+                  <Layers className="w-3.5 h-3.5 text-amber-600" /> 1. Workflow
+                </span>
+                <span class="font-semibold text-slate-950">Model · 3D · Backdrop</span>
+              </div>
+              <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between">
+                <span class="font-medium text-slate-700 inline-flex items-center gap-2">
+                  <Upload className="w-3.5 h-3.5 text-amber-600" /> 2. Garment slots
+                </span>
+                <span class="font-semibold text-slate-950">Front + Back + Model Ref</span>
+              </div>
+              <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between">
+                <span class="font-medium text-slate-700 inline-flex items-center gap-2">
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-amber-600" /> 3. Casting &amp; pose
+                </span>
+                <span class="font-semibold text-slate-950">4 Models · 3 Framing · 6 Poses</span>
+              </div>
+              <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between">
+                <span class="font-medium text-slate-700 inline-flex items-center gap-2">
+                  <RefreshCw className="w-3.5 h-3.5 text-amber-600" /> 4. Scene &amp; format
+                </span>
+                <span class="font-semibold text-slate-950">8 Scenes · 1:1 / 3:4 / 9:16 · 1–4x</span>
+              </div>
+            </div>
+
+            <a
+              href="/ai-studio?mode=clothing"
+              class="w-full py-3 px-4 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-colors flex items-center justify-center gap-2"
+            >
+              <Sparkles className="w-4 h-4 text-amber-400" />
+              <span>Upload garment in studio</span>
+            </a>
+          </div>
+
+          <div class="lg:col-span-7 p-6 sm:p-8 bg-[#FAF9F5] flex flex-col justify-between gap-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+              <div class="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px] font-medium">
+                <span class="px-2.5 py-1 rounded-md bg-slate-950 text-white">Result</span>
+                <span class="px-2.5 py-1 text-slate-500">Compare</span>
+                <span class="px-2.5 py-1 text-slate-500">Original</span>
+              </div>
+              <div class="flex items-center gap-2 text-[11px] font-semibold">
+                <span class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700">Swap Backdrop</span>
+                <span class="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950">Animate Video Ad</span>
+                <span class="px-2.5 py-1 rounded-lg bg-slate-950 text-white inline-flex items-center gap-1">
+                  <Download className="w-3 h-3" /> Download
+                </span>
+              </div>
+            </div>
+
+            <div class="relative grid grid-cols-2 gap-5 items-center pt-5">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 180 56"
+                fill="none"
+                class="pointer-events-none absolute left-[26%] -top-1 w-[48%] h-12 z-20"
+              >
+                <path
+                  d="M 12 48 C 48 6, 132 6, 168 42"
+                  stroke="#0F172A"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M 157 42 L 169 43 L 165 31"
+                  stroke="#0F172A"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+
+              <div class="bg-white rounded-2xl border border-slate-200 p-2 shadow-xs">
+                <img
+                  src="/images/clothing/demo-dress-before.jpg"
+                  alt="Uploaded garment slot preview"
+                  loading="lazy"
+                  class="w-full aspect-[3/4] object-cover rounded-xl"
+                />
+                <span class="block text-[11px] font-medium text-slate-500 pt-2 text-center">
+                  Uploaded input
+                </span>
+              </div>
+              <div class="bg-white rounded-2xl border border-slate-200 p-2 shadow-md">
+                <img
+                  src="/images/clothing/demo-dress-after.jpg"
+                  alt="Generated on-model studio result"
+                  loading="lazy"
+                  class="w-full aspect-[3/4] object-cover object-top rounded-xl"
+                />
+                <span class="block text-[11px] font-semibold text-slate-900 pt-2 text-center">
+                  Generated lookbook
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SECTION 8: TRANSPARENT CREDITS & FREE TRIAL
+         ========================================================= -->
+    <section class="border-b border-slate-200 py-24 bg-[#FAF9F5] scroll-reveal">
+      <div class="max-w-5xl mx-auto px-6 lg:px-10">
+        <div class="max-w-2xl mb-12">
+          <p class="text-xs font-medium uppercase tracking-widest text-amber-700 mb-2">
+            Pricing
+          </p>
+          <h2 class="text-3xl sm:text-5xl font-bold font-display tracking-tight text-slate-950 leading-tight">
+            Clear per-image credits. Start free.
+          </h2>
+          <p class="text-sm sm:text-base text-slate-500 mt-3 leading-relaxed">
+            Credits are consumed per generated image (4 credits each), whether you generate 1 image or a batch of 4 variations in a single request.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8 items-stretch">
+          <!-- Free Trial Plan -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-8 flex flex-col justify-between shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
+            <div class="space-y-5">
+              <div class="flex items-center justify-between">
+                <span class="text-sm font-semibold text-slate-950">Free trial</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium">
+                  No card required
+                </span>
+              </div>
+              <div class="flex items-baseline gap-2">
+                <span class="text-4xl font-bold font-display text-slate-950">50</span>
+                <span class="text-sm text-slate-500">free credits on Google Sign-In</span>
+              </div>
+              <ul class="space-y-3 text-sm text-slate-600 pt-3 border-t border-slate-100">
+                <li class="flex items-center gap-2.5">
+                  <Check className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span><strong class="text-slate-950">4 credits per generated image</strong> (up to 12 images free)</span>
+                </li>
+                <li class="flex items-center gap-2.5">
+                  <Check className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>Generate 1–4 variations per photoshoot request</span>
+                </li>
+                <li class="flex items-center gap-2.5">
+                  <Check className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>All 3 workflows + 8 scenes unlocked</span>
+                </li>
+                <li class="flex items-center gap-2.5">
+                  <Check className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>Auto credit refund on cancelled or failed runs</span>
+                </li>
+              </ul>
+            </div>
+
+            <a
+              href="/ai-studio?mode=clothing"
+              class="mt-8 w-full bg-slate-950 hover:bg-slate-800 text-white font-semibold py-3 px-6 text-sm rounded-xl transition-colors text-center block"
+            >
+              Open Clothing Studio (50 free credits)
+            </a>
+          </div>
+
+          <!-- Amber Pro Plan -->
+          <div class="bg-neutral-950 text-white rounded-2xl p-8 flex flex-col justify-between shadow-[0_20px_50px_-15px_rgba(0,0,0,0.28)]">
+            <div class="space-y-5">
+              <div class="flex items-center justify-between">
+                <span class="text-sm font-semibold text-amber-400">Amber Pro</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-neutral-950 text-[11px] font-semibold">
+                  1,000 credits / mo
+                </span>
+              </div>
+              <div class="flex items-baseline gap-2">
+                <span class="text-4xl font-bold font-display text-white">$15</span>
+                <span class="text-sm text-neutral-400">/ month · 1,000 credits</span>
+              </div>
+              <ul class="space-y-3 text-sm text-neutral-300 pt-3 border-t border-neutral-800">
+                <li class="flex items-center gap-2.5">
+                  <Check className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>Up to <strong class="text-white">250 generated clothing images</strong> per month</span>
+                </li>
+                <li class="flex items-center gap-2.5">
+                  <Check className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>Up to 3 concurrent generation jobs</span>
+                </li>
+                <li class="flex items-center gap-2.5">
+                  <Check className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>Unlocks 2K &amp; 12s clips in AI Video Generator</span>
+                </li>
+                <li class="flex items-center gap-2.5">
+                  <Check className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>Commercial e-commerce rights across all outputs</span>
+                </li>
+              </ul>
+            </div>
+
+            <a
+              href="/pricing"
+              class="mt-8 w-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold py-3 px-6 text-sm rounded-xl transition-colors text-center block"
+            >
+              View plans &amp; credit rates
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SECTION 9: FAQ & CONTEXTUAL LINKS
+         ========================================================= -->
+    <section class="py-24 bg-white border-b border-slate-200 scroll-reveal">
+      <div class="max-w-3xl mx-auto px-6 lg:px-10">
+        <div class="text-center mb-14">
+          <p class="text-xs font-medium uppercase tracking-widest text-amber-700 mb-2">
+            FAQ
+          </p>
+          <h2 class="text-3xl sm:text-4xl font-bold font-display tracking-tight text-slate-950">
+            Everything you need to know
+          </h2>
+        </div>
+
+        <div class="divide-y divide-slate-200 border-t border-b border-slate-200">
+          {faqs.map((faq) => (
+            <div class="py-6">
+              <h3 class="text-base sm:text-lg font-bold font-display text-slate-950 mb-2">
+                {faq.q}
+              </h3>
+              <p class="text-sm text-slate-500 leading-relaxed">
+                {faq.a}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        <div class="pt-12 flex flex-wrap items-center justify-center gap-3">
+          <a
+            href="/ai-studio?mode=clothing"
+            class="px-4 py-2 rounded-full bg-slate-950 text-white hover:bg-slate-800 text-xs font-semibold transition-colors"
+          >
+            Open Clothing Studio →
+          </a>
+          <a
+            href="/free-video-generation"
+            class="px-4 py-2 rounded-full bg-[#FAF9F5] border border-slate-200 hover:border-slate-400 text-xs font-semibold text-slate-700 hover:text-slate-950 transition-colors"
+          >
+            AI Video Generator →
+          </a>
+          <a
+            href="/pricing"
+            class="px-4 py-2 rounded-full bg-[#FAF9F5] border border-slate-200 hover:border-slate-400 text-xs font-semibold text-slate-700 hover:text-slate-950 transition-colors"
+          >
+            Pricing →
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <Footer client:visible />
+</BaseLayout>

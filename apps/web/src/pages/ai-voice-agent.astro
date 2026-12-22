@@ -4,7 +4,7 @@ import Navbar from "@/components/Navbar.astro";
 import { Footer } from "@/components/Footer";
 import { VoiceAgentBuilderForm } from "@/components/VoiceAgentBuilderForm";
 import { VoiceCallSimulator } from "@/components/VoiceCallSimulator";
-import { SERVICES, generateFAQSchema } from "@/lib/seo-data";
+import { generateFAQSchema } from "@/lib/seo-data";
 import {
   Phone,
   CheckCircle2,
@@ -30,8 +30,6 @@ import {
   Flame,
   Radio,
 } from "lucide-react";
-
-const service = SERVICES["ai-receptionist"];
 
 const faqItems = [
   {
@@ -724,7 +722,7 @@ const outcomeBenefits = [
             Ready to Stop Missing Calls?
           </h2>
           <p class="text-slate-950 text-base font-bold mt-3 max-w-2xl">
-            Book a free demo and see how your own AI receptionist answers calls, qualifies leads, and books appointments automatically.
+            Share your call flow requirements or higher volume needs to launch your own 24/7 AI voice agent.
           </p>
         </div>
         <div class="flex flex-col sm:flex-row items-center gap-4 shrink-0">

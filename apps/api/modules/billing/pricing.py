@@ -8,7 +8,7 @@ PLAN_FREE = "free"
 PLAN_PRO = "pro"
 SUPPORTED_PLANS = {PLAN_FREE, PLAN_PRO}
 
-SIGNUP_BONUS_CREDITS = 30
+SIGNUP_BONUS_CREDITS = 50
 PRO_MONTHLY_PRICE_USD = 15
 PRO_MONTHLY_CREDITS = 1000
 
@@ -126,15 +126,18 @@ def calculate_video_cost(quality: str, duration: int) -> int:
 def resolve_image_spec(
     requested_model: str | None,
     size: str | None,
+    num_images: int = 1,
 ) -> tuple[GenerationSpec, str | None]:
     """Validate and price an image generation request (no model locks; gated purely by credits)."""
+    if num_images < 1 or num_images > 4:
+        return GenerationSpec("image", DEFAULT_IMAGE_MODEL, "1K", 0, 0), "Number of images must be between 1 and 4."
     model = (requested_model or DEFAULT_IMAGE_MODEL).strip() or DEFAULT_IMAGE_MODEL
     if model not in SUPPORTED_IMAGE_MODELS:
         model = DEFAULT_IMAGE_MODEL
 
     tier = normalize_image_tier(size)
-    cost = calculate_image_cost(model, size)
-    return GenerationSpec("image", model, tier, 0, cost), None
+    unit_cost = calculate_image_cost(model, size)
+    return GenerationSpec("image", model, tier, 0, unit_cost * num_images), None
 
 
 def resolve_video_spec(

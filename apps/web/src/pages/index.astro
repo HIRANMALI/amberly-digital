@@ -1,14 +1,21 @@
 ---
-// PERF_OPT: Enabled static prerendering to drastically improve FCP and LCP. Remove if SSR is needed.
+// PERF_OPT: Static prerendering for instant FCP and LCP.
 export const prerender = true;
 
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import Navbar from "@/components/Navbar.astro";
 import { Footer } from "@/components/Footer";
+import { ClothingWorkflowShowcase } from "@/components/ClothingWorkflowShowcase";
+import { VideoShowcaseSection } from "@/components/VideoShowcaseSection";
 import { AreaPartnerBooking } from "@/components/AreaPartnerBooking";
 import { generateFAQSchema } from "@/lib/seo-data";
 
-const jsonLd = {
+const pageTitle =
+  "AI Clothing Photoshoot & Fashion Video Studio | Amberly Digital";
+const pageDescription =
+  "Turn simple garment photos into professional AI model shoots, 3D ghost mannequins, and watermark-free fashion videos. Start free with 50 credits on Google Sign-In.";
+
+const organizationSchema = {
   "@context": "https://schema.org",
   "@type": "Organization",
   name: "Amberly Digital",
@@ -17,10 +24,6 @@ const jsonLd = {
   logo: "https://amberlydigital.com/amberly-digital-logo-icon.svg",
   image: "https://amberlydigital.com/og-image.png",
   email: "hello@amberlydigital.com",
-  address: {
-    "@type": "PostalAddress",
-    addressCountry: "IN",
-  },
   areaServed: ["US", "AU", "Worldwide"],
   contactPoint: {
     "@type": "ContactPoint",
@@ -36,943 +39,644 @@ const jsonLd = {
 
 const faqItems = [
   {
-    q: "Who owns the code, data, and IP?",
-    a: "You retain 100% full ownership of all source code, IP rights, fine-tuned models, and data.",
+    q: "What is Amberly Digital?",
+    a: "An AI studio for clothing photography, 3D ghost mannequins, product videos, image generation, and voice agents.",
   },
   {
-    q: "How fast can a custom AI solution be deployed?",
-    a: "Most custom AI tools, agents, and automations ship in 2 to 4 weeks with working prototypes in week one.",
+    q: "How does AI Clothing Photoshoot work?",
+    a: "Upload a garment photo, pick Model Shoot, 3D Ghost, or Backdrop Swap, set your options, and generate 1–4 variations in seconds.",
   },
   {
-    q: "Will your AI tools integrate with our existing software?",
-    a: "Yes. We build custom APIs & webhooks to connect AI directly into your CRM, ERP, Slack, or databases.",
+    q: "What clothing photos can I upload?",
+    a: "Flat-lays, hanger snaps, mannequin shots, or existing model photos (PNG, JPG, WebP)—plus an optional back view.",
   },
   {
-    q: "How do you prevent AI hallucinations and errors?",
-    a: "We use multi-layer safety guardrails, deterministic fallbacks, and strict prompt constraints.",
+    q: "Which models and poses are supported?",
+    a: "Auto-cast Female, Male, or Kids (Girl/Boy) across 6 poses and 3 framings, or upload your own model reference.",
   },
   {
-    q: "How does pricing work, and are there long-term contracts?",
-    a: "Fixed, transparent milestone pricing with zero hidden fees or mandatory ongoing contracts.",
+    q: "Can I turn clothing images into videos?",
+    a: "Yes. Send any generated photo to Video Studio in one click for 5s, 8s, or 12s watermark-free MP4 clips (720p, 1080p, or 2K in 16:9, 9:16, or 1:1).",
   },
   {
-    q: "Can we test prototypes before committing?",
-    a: "Yes. Our 'Build Before You Buy' approach lets you test interactive demos tailored to your business first.",
+    q: "How do credits work?",
+    a: "Clothing and image shots cost 4 credits on Amber 2.0 Flash (6 on 2.1, 10 on 2.5). Videos start at 20 credits (5s 720p) or 30 credits (8s 720p / 5s 1080p).",
+  },
+  {
+    q: "Is there a free trial?",
+    a: "Yes. Google Sign-In includes 50 free credits—enough for up to 12 clothing shots or a 5-second AI video.",
+  },
+  {
+    q: "Do I need a credit card to start?",
+    a: "No. Sign in with Google and use your 50 free credits with no card required.",
+  },
+  {
+    q: "Can I use generated content commercially?",
+    a: "Yes. You get full commercial rights for online stores, marketplaces, lookbooks, social media, and ads.",
+  },
+  {
+    q: "What other tools are included?",
+    a: "General AI Image Generation (Amber 2.0–2.5 Flash) and 24/7 AI Voice Agents for call handling and booking.",
   },
 ];
 
 const faqSchemaJson = generateFAQSchema(faqItems);
 
-const capabilities = [
+const howItWorksSteps = [
   {
-    label: "AI Automation",
-    link: "/services/ai-automation-integration",
-    color: "bg-[#FCD34D] hover:bg-[#FBBF24]", // Warm amber
-    icon: `<svg class="w-5 h-5 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>`,
+    step: "01",
+    title: "Pick a workflow",
+    desc: "Choose Model Shoot, 3D Ghost, Backdrop Swap, or Video.",
+    img: "/images/clothing/workflow-model-shoot.jpg",
+    alt: "Model shoot workflow preview",
   },
   {
-    label: "Voice Agents",
-    link: "/services/ai-receptionist",
-    color: "bg-[#F9A8D4] hover:bg-[#F472B6]", // Pink
-    icon: `<svg class="w-5 h-5 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.56 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>`,
+    step: "02",
+    title: "Upload & style",
+    desc: "Drop a garment photo; choose model, pose, framing, and scene.",
+    img: "/images/clothing/workflow-3d-shot.jpg",
+    alt: "3D ghost mannequin workflow preview",
   },
   {
-    label: "AI Image Gen.",
-    link: "/free-image-generation",
-    color: "bg-[#A4E8D7] hover:bg-[#7BD9C2]", // Mint
-    icon: `<svg class="w-5 h-5 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect><circle cx="9" cy="9" r="2"></circle><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"></path></svg>`,
+    step: "03",
+    title: "Generate & export",
+    desc: "Download 1:1, 3:4, or 9:16 shots—or animate into MP4.",
+    img: "/images/clothing/workflow-backdrop-swap.jpg",
+    alt: "Backdrop swap workflow preview",
   },
-  {
-    label: "AI Video Gen.",
-    link: "/free-video-generation",
-    color: "bg-[#87E6F9] hover:bg-[#58D3EE]", // Sky blue
-    icon: `<svg class="w-5 h-5 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m22 8-6 4 6 4V8Z"></path><rect width="14" height="12" x="2" y="6" rx="2" ry="2"></rect></svg>`,
-  },
-  {
-    label: "Startup MVPs",
-    link: "/services/mvp-development",
-    color: "bg-[#C084FC] hover:bg-[#A855F7]", // Lavender/Purple
-    icon: `<svg class="w-5 h-5 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"></path><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"></path><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"></path><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"></path></svg>`,
-  },
-  {
-    label: "SaaS Product",
-    link: "/services/saas-product-development",
-    color: "bg-[#FDE047] hover:bg-[#FACC15]", // Yellow/Gold
-    icon: `<svg class="w-5 h-5 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path></svg>`,
-  },
-  {
-    label: "AI Development",
-    link: "/services/ai-development",
-    color: "bg-[#A3E635] hover:bg-[#84CC16]", // Lime Green
-    icon: `<svg class="w-5 h-5 text-slate-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"></rect><rect x="9" y="9" width="6" height="6"></rect><line x1="9" y1="1" x2="9" y2="4"></line><line x1="15" y1="1" x2="15" y2="4"></line><line x1="9" y1="20" x2="9" y2="23"></line><line x1="15" y1="20" x2="15" y2="23"></line><line x1="20" y1="9" x2="23" y2="9"></line><line x1="20" y1="14" x2="23" y2="14"></line><line x1="1" y1="9" x2="4" y2="9"></line><line x1="1" y1="14" x2="4" y2="14"></line></svg>`,
-  },
+];
+
+const platformBenefits = [
+  "Studio clothing shoots without physical bookings",
+  "Female, Male, Kids, or custom reference models",
+  "1–4 variations in 1:1, 3:4, or 9:16",
+  "Packshots, lookbooks, and ads in one workflow",
+  "1-click photo-to-video watermark-free MP4",
+  "50 free credits on Google Sign-In",
 ];
 ---
 
-<BaseLayout>
-  <!-- Schema.org Organization JSON-LD Dynamic Injection -->
-  <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+<BaseLayout title={pageTitle} description={pageDescription}>
+  <script type="application/ld+json" set:html={JSON.stringify(organizationSchema)} />
   <script type="application/ld+json" set:html={JSON.stringify(faqSchemaJson)} />
+
   <Navbar />
-  <!-- LIVE ACTIVITY BANNER -->
-  <div class="bg-amber-500 border-b-2 border-slate-950 py-2.5 px-4 text-center text-slate-950 text-xs font-black uppercase tracking-widest flex items-center justify-center gap-2 flex-wrap">
-    <svg
-      class="w-4 h-4 text-slate-950 fill-current animate-pulse"
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="currentColor"
-    >
-      <path d="M17.66 11.2C17.43 10.9 17.15 10.64 16.89 10.38C16.22 9.78 15.46 9.35 14.82 8.72C13.33 7.26 13 4.85 13.95 3C13 3.23 12.17 3.75 11.46 4.32C8.87 6.4 7.85 10.07 9.07 13.22C9.11 13.32 9.15 13.42 9.15 13.55C9.15 13.77 9 13.97 8.8 14.05C8.57 14.15 8.33 14.09 8.14 13.93C8.08 13.88 8.04 13.83 8 13.76C6.87 12.33 6.69 10.28 7.45 8.64C5.78 10 4.87 12.3 5 14.47C5.06 14.97 5.12 15.47 5.29 15.97C5.43 16.57 5.7 17.17 6 17.7C7.08 19.43 8.95 20.67 10.96 20.92C13.1 21.19 15.39 20.8 17.03 19.32C18.86 17.66 19.5 15 18.56 12.72L18.43 12.46C18.22 12 17.66 11.2 17.66 11.2Z"></path>
-    </svg>
-    <span>
-      24/7 AI Voice Agents Live Now — Talk to Our AI Receptionist With Zero Sign-Up.
-    </span>
-    <a
-      href="/services/ai-receptionist#live-voice-agent"
-      data-ga-event="banner_cta_click"
-      data-ga-label="homepage_voice_agent_banner"
-      class="ml-1 inline-flex items-center gap-1 bg-slate-950 text-white px-3 py-1 rounded-full text-[11px] font-black tracking-wider hover:bg-slate-800 transition-colors"
-      >Talk to Voice Agent →</a
-    >
-  </div>
 
-  <!-- CORE HERO SECTION - THE GEOMETRIC BALANCE HERO MATRIX -->
-  <header
-    class="border-b-2 border-slate-950 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-50 via-slate-300 to-slate-500"
-    id="agency-hero"
-  >
-    <div class="max-w-8xl mx-auto px-6 lg:px-12">
-      <div class="flex flex-col items-center justify-center text-center min-h-[580px] pt-4 lg:pt-6 pb-12 lg:pb-16 gap-8 max-w-5xl mx-auto">
-        <!-- Hero Core Message (Centered) -->
-        <div class="flex flex-col justify-center relative py-6 w-full">
-          <h1 class="text-4xl sm:text-5xl lg:text-6xl xl:text-7xl font-black font-display leading-none mb-6 text-slate-950 uppercase tracking-tight">
-            Experience Our <br class="hidden sm:block" />
-            <span class="text-amber-500">AI Solutions.</span>
-          </h1>
-          <p class="text-base lg:text-xl text-slate-600 leading-relaxed mb-10 font-medium max-w-3xl mx-auto">
-            Explore real AI tools and integrations, from image generation to
-            video creation with keyframes and many more.
+  <main class="bg-white text-slate-950">
+    <!-- MINIMALIST EDITORIAL HERO (Claid-Inspired Free-Style Flanking Visuals) -->
+    <header
+      class="bg-white border-b border-slate-200 overflow-hidden"
+      id="agency-hero"
+    >
+      <div class="max-w-7xl mx-auto px-6 lg:px-10 py-14 sm:py-20 lg:py-24">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-6 items-center">
+          <!-- Left Free-Style Collage: Hanger Dress -> On-Model Lookbook -->
+          <div class="hidden lg:block lg:col-span-3 relative">
+            <div class="relative max-w-[260px] mx-auto">
+              <img
+                src="/images/clothing/demo-dress-after.jpg"
+                alt="Terracotta linen wrap dress generated on fashion model"
+                class="w-full aspect-[3/4] object-cover object-top rounded-2xl shadow-[0_24px_50px_-15px_rgba(15,23,42,0.18)]"
+              />
+              <!-- Floating Input Thumbnail -->
+              <div class="absolute -left-8 -bottom-6 w-24 bg-white p-1.5 rounded-xl border border-slate-200 shadow-lg">
+                <img
+                  src="/images/clothing/demo-dress-before.jpg"
+                  alt="Original dress on wooden hanger"
+                  class="w-full aspect-[3/4] object-cover rounded-lg"
+                />
+              </div>
+              <!-- Delicate Curved Arrow from Input to Model -->
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 90 60"
+                fill="none"
+                class="pointer-events-none absolute left-14 -bottom-5 w-20 h-14 z-10"
+              >
+                <path
+                  d="M 4 38 C 28 52, 62 44, 78 12"
+                  stroke="#0F172A"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M 71 17 L 79 10 L 82 21"
+                  stroke="#0F172A"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
+          </div>
+
+          <!-- Center Clean Editorial Copy -->
+          <div class="lg:col-span-6 text-center px-2">
+            <h1 class="text-4xl sm:text-5xl xl:text-[3.5rem] font-bold font-display tracking-tight leading-[1.05] text-slate-950 mb-5">
+              AI photos &amp; video{" "}
+              <span class="font-normal text-slate-700">for your</span>{" "}
+              <span class="text-amber-600">clothing brand.</span>
+            </h1>
+
+            <p class="text-base sm:text-lg text-slate-500 leading-relaxed mb-8 max-w-xl mx-auto font-normal">
+              Turn flat-lays and hanger snaps into studio on-model lookbooks, 3D ghost mannequins, and watermark-free product videos in seconds.
+            </p>
+
+            <div class="flex flex-wrap items-center justify-center gap-3.5 mb-8">
+              <a
+                href="/ai-studio?mode=clothing"
+                data-ga-event="hero_primary_cta"
+                data-ga-label="start_clothing_photoshoot"
+                class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold py-3.5 px-7 text-sm rounded-xl transition-colors inline-flex items-center gap-2 shadow-sm"
+              >
+                <span>Start free photoshoot</span>
+                <span>→</span>
+              </a>
+
+              <a
+                href="/ai-studio?mode=t2v"
+                data-ga-event="hero_secondary_cta"
+                data-ga-label="open_video_generator"
+                class="bg-slate-950 hover:bg-slate-800 text-white font-semibold py-3.5 px-7 text-sm rounded-xl transition-colors inline-flex items-center gap-2"
+              >
+                <span>Try video generator</span>
+              </a>
+            </div>
+
+            <!-- Minimal Text Link Pair (Only the 2 Tools) -->
+            <div class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-slate-500 font-medium">
+              <a
+                href="/ai-clothing-photoshoot"
+                class="hover:text-slate-950 transition-colors inline-flex items-center gap-1.5"
+              >
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                <span>AI Clothing Photoshoot · 4 credits / shot</span>
+              </a>
+              <a
+                href="/free-video-generation"
+                class="hover:text-slate-950 transition-colors inline-flex items-center gap-1.5"
+              >
+                <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
+                <span>AI Video Generator · Watermark-free 2K</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Right Free-Style Collage: Flat-Lay -> Male Model Lookbook -->
+          <div class="lg:col-span-3 relative">
+            <div class="relative max-w-[260px] mx-auto">
+              <img
+                src="/images/clothing/after-model-shoot.jpg"
+                alt="Beige linen shirt styled on male fashion model"
+                class="w-full aspect-[3/4] object-cover object-top rounded-2xl shadow-[0_24px_50px_-15px_rgba(15,23,42,0.18)]"
+              />
+              <!-- Floating Input Thumbnail -->
+              <div class="absolute -right-5 sm:-right-8 -bottom-5 w-24 bg-white p-1.5 rounded-xl border border-slate-200 shadow-lg">
+                <img
+                  src="/images/clothing/before-model-shoot.jpg"
+                  alt="Original flat-lay shirt"
+                  class="w-full aspect-[3/4] object-cover rounded-lg"
+                />
+              </div>
+              <!-- Delicate Curved Arrow from Input to Model -->
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 90 60"
+                fill="none"
+                class="pointer-events-none absolute right-14 -bottom-4 w-20 h-14 z-10"
+              >
+                <path
+                  d="M 84 38 C 60 52, 26 44, 10 12"
+                  stroke="#0F172A"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M 17 17 L 9 10 L 6 21"
+                  stroke="#0F172A"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ===================================================================
+         SECTION 2: AI CLOTHING PHOTOSHOOT (FLAGSHIP INTERACTIVE SHOWCASE)
+         =================================================================== -->
+    <section
+      id="tools-section"
+      class="py-16 sm:py-20 lg:py-24 bg-[#FAF9F5] border-b border-slate-200/80 scroll-reveal"
+    >
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10">
+        <div class="max-w-3xl mb-10 sm:mb-14 space-y-3">
+          <p class="text-xs font-mono uppercase tracking-widest text-amber-700 font-semibold">
+            AI Clothing Photoshoot
           </p>
+          <h2 class="text-3xl sm:text-4xl lg:text-5xl font-bold font-display text-slate-950 tracking-tight leading-[1.08]">
+            Studio shoots from any garment.
+          </h2>
+          <p class="text-sm sm:text-base text-slate-600 leading-relaxed max-w-2xl">
+            Turn flat-lays, hangers, or model photos into catalog-ready visuals across three workflows.
+          </p>
+        </div>
 
-          <!-- Models Grid in Hero -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 text-left w-full mt-4">
+        <ClothingWorkflowShowcase client:visible />
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 3: AI VIDEO GENERATION (DARK EDITORIAL CONTRAST BAND)
+         =================================================================== -->
+    <section
+      id="video-generator"
+      class="py-16 sm:py-20 lg:py-24 bg-[#090D16] text-white border-b border-slate-800 scroll-reveal"
+    >
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10">
+        <VideoShowcaseSection client:visible />
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 4: ONE PLATFORM, MULTIPLE CREATIVE TOOLS (SECONDARY)
+         =================================================================== -->
+    <section
+      id="more-tools"
+      class="py-14 sm:py-16 lg:py-20 bg-white border-b border-slate-200/80 scroll-reveal"
+    >
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          <div class="lg:col-span-4 space-y-2.5">
+            <p class="text-xs font-mono uppercase tracking-widest text-slate-500 font-semibold">
+              More Tools
+            </p>
+            <h2 class="text-2xl sm:text-3xl font-bold font-display text-slate-950 tracking-tight">
+              More inside Amberly Digital.
+            </h2>
+            <p class="text-sm text-slate-500 leading-relaxed">
+              Campaign visuals and 24/7 phone automation in one studio.
+            </p>
+          </div>
+
+          <div class="lg:col-span-8 divide-y divide-slate-200 border-y border-slate-200">
+            <!-- Secondary Row 1: AI Image Generation -->
             <a
-              href="/ai-studio?mode=i2i"
-              data-ga-event="hero_card_click"
-              data-ga-label="ai_image_generator"
-              class="bg-gradient-to-br from-[#A4E8D7] to-[#7BD9C2] border-2 border-slate-950 p-5 rounded-[2rem] flex flex-col transition-all duration-300 hover:-translate-y-2 hover:shadow-[6px_6px_0px_0px_rgba(2,6,23,1)] group text-left relative"
+              href="/free-image-generation"
+              data-ga-event="secondary_tool_click"
+              data-ga-label="ai_image_generation"
+              class="group py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#FAF9F5]/70 px-3 sm:px-4 -mx-3 sm:-mx-4 rounded-xl transition-colors"
             >
-              <div class="px-1 mt-2 flex items-center justify-between gap-4">
-                <div>
-                  <div class="w-10 h-10 rounded-lg bg-slate-950 flex items-center justify-center mb-4 shadow-lg text-white">
-                    <svg
-                      class="w-5 h-5"
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <rect
-                        width="18"
-                        height="18"
-                        x="3"
-                        y="3"
-                        rx="2"
-                        ry="2"
-                      ></rect>
-                      <circle cx="9" cy="9" r="2"></circle>
-                      <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"></path>
-                    </svg>
-                  </div>
-                  <h3 class="text-xl font-bold text-slate-950 tracking-tight mb-1">
-                    AI Image Generator
+              <div class="space-y-1 max-w-xl">
+                <div class="flex items-center gap-2.5">
+                  <h3 class="text-lg sm:text-xl font-bold font-display text-slate-950 group-hover:text-amber-700 transition-colors">
+                    AI Image Generation
                   </h3>
-                  <p class="text-[13px] text-slate-800 font-medium">
-                    Create stunning AI images instantly.
-                  </p>
+                  <span class="text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                    Amber 2.0 – 2.5
+                  </span>
                 </div>
-                <div class="w-10 h-10 rounded-full bg-slate-950/10 flex items-center justify-center text-slate-950 group-hover:bg-slate-950 group-hover:text-white transition-colors shrink-0">
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    class="w-5 h-5"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.5"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M5 12h14"></path>
-                    <path d="m12 5 7 7-7 7"></path>
-                  </svg>
-                </div>
+                <p class="text-sm text-slate-600 leading-relaxed">
+                  Text-to-image and photo editing with full commercial rights.
+                </p>
               </div>
+              <span class="text-sm font-semibold text-slate-950 group-hover:text-amber-700 inline-flex items-center gap-1.5 shrink-0">
+                <span>Explore</span>
+                <span class="transition-transform group-hover:translate-x-0.5" aria-hidden="true">→</span>
+              </span>
             </a>
 
+            <!-- Secondary Row 2: AI Voice Agent -->
             <a
-              href="/ai-studio?mode=t2v"
-              data-ga-event="hero_card_click"
-              data-ga-label="ai_video_generator"
-              class="bg-gradient-to-br from-[#87E6F9] to-[#58D3EE] border-2 border-slate-950 p-5 rounded-[2rem] flex flex-col transition-all duration-300 hover:-translate-y-2 hover:shadow-[6px_6px_0px_0px_rgba(2,6,23,1)] group text-left relative"
-            >
-              <div class="px-1 mt-2 flex items-center justify-between gap-4">
-                <div>
-                  <div class="w-10 h-10 rounded-lg bg-slate-950 flex items-center justify-center mb-4 shadow-lg text-white">
-                    <svg
-                      class="w-5 h-5"
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <polygon points="5 3 19 12 5 21 5 3"></polygon>
-                    </svg>
-                  </div>
-                  <h3 class="text-xl font-bold text-slate-950 tracking-tight mb-1">
-                    AI Video Generator
-                  </h3>
-                  <p class="text-[13px] text-slate-800 font-medium">
-                    Turn text into cinematic video.
-                  </p>
-                </div>
-                <div class="w-10 h-10 rounded-full bg-slate-950/10 flex items-center justify-center text-slate-950 group-hover:bg-slate-950 group-hover:text-white transition-colors shrink-0">
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    class="w-5 h-5"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.5"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M5 12h14"></path>
-                    <path d="m12 5 7 7-7 7"></path>
-                  </svg>
-                </div>
-              </div>
-            </a>
-
-            <a
-              href="/services/ai-receptionist"
-              data-ga-event="hero_card_click"
+              href="/ai-voice-agent"
+              data-ga-event="secondary_tool_click"
               data-ga-label="ai_voice_agent"
-              class="bg-gradient-to-br from-[#F9A8D4] to-[#F472B6] border-2 border-slate-950 p-5 rounded-[2rem] flex flex-col transition-all duration-300 hover:-translate-y-2 hover:shadow-[6px_6px_0px_0px_rgba(2,6,23,1)] group text-left relative"
+              class="group py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#FAF9F5]/70 px-3 sm:px-4 -mx-3 sm:-mx-4 rounded-xl transition-colors"
             >
-              <div class="px-1 mt-2 flex items-center justify-between gap-4">
-                <div>
-                  <div class="w-10 h-10 rounded-lg bg-slate-950 flex items-center justify-center mb-4 shadow-lg text-white">
-                    <svg
-                      class="w-5 h-5"
-                      xmlns="http://www.w3.org/2000/svg"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.5"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.56 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
-                    </svg>
-                  </div>
-                  <h3 class="text-xl font-bold text-slate-950 tracking-tight mb-1">
+              <div class="space-y-1 max-w-xl">
+                <div class="flex items-center gap-2.5">
+                  <h3 class="text-lg sm:text-xl font-bold font-display text-slate-950 group-hover:text-amber-700 transition-colors">
                     AI Voice Agent
                   </h3>
-                  <p class="text-[13px] text-slate-800 font-medium">
-                    Deploy 24/7 natural-sounding call assistants.
-                  </p>
+                  <span class="text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                    24/7 Voice AI
+                  </span>
                 </div>
-                <div class="w-10 h-10 rounded-full bg-slate-950/10 flex items-center justify-center text-slate-950 group-hover:bg-slate-950 group-hover:text-white transition-colors shrink-0">
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    class="w-5 h-5"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.5"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M5 12h14"></path>
-                    <path d="m12 5 7 7-7 7"></path>
-                  </svg>
-                </div>
+                <p class="text-sm text-slate-600 leading-relaxed">
+                  24/7 voice assistants that answer calls, qualify leads, and book appointments.
+                </p>
               </div>
+              <span class="text-sm font-semibold text-slate-950 group-hover:text-amber-700 inline-flex items-center gap-1.5 shrink-0">
+                <span>Explore</span>
+                <span class="transition-transform group-hover:translate-x-0.5" aria-hidden="true">→</span>
+              </span>
             </a>
           </div>
         </div>
       </div>
-    </div>
-  </header>
+    </section>
 
-  <!-- CAPABILITIES SHOWCASE SECTION -->
-  <section
-    class="py-12 bg-white border-b-2 border-slate-950 relative overflow-hidden scroll-reveal"
-    id="capabilities-section"
-  >
-    <div class="max-w-8xl mx-auto px-6 lg:px-12 mb-8">
-      <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
+    <!-- ===================================================================
+         SECTION 5 & 6: HOW IT WORKS + WHY USE AMBERLY DIGITAL
+         =================================================================== -->
+    <section
+      id="how-it-works"
+      class="py-16 sm:py-20 lg:py-24 bg-[#FAF9F5] border-b border-slate-200/80 scroll-reveal"
+    >
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 space-y-14 sm:space-y-16">
+        <!-- How It Works -->
         <div>
-          <span class="text-xs font-mono font-bold text-amber-600 uppercase tracking-widest block mb-2">
-            ⚡ WHAT WE BUILD
-          </span>
-          <h2 class="text-4xl lg:text-5xl font-black text-slate-950 uppercase tracking-tight font-display leading-tight">
-            Our Solutions
-          </h2>
+          <div class="max-w-2xl mb-10 space-y-2">
+            <p class="text-xs font-mono uppercase tracking-widest text-amber-700 font-semibold">
+              How It Works
+            </p>
+            <h2 class="text-3xl sm:text-4xl font-bold font-display text-slate-950 tracking-tight">
+              Store-ready media in three steps.
+            </h2>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
+            {howItWorksSteps.map((item) => (
+              <div class="bg-white border border-slate-200/90 rounded-2xl overflow-hidden flex flex-col">
+                <div class="aspect-[16/10] bg-slate-100 overflow-hidden border-b border-slate-100">
+                  <img
+                    src={item.img}
+                    alt={item.alt}
+                    loading="lazy"
+                    class="w-full h-full object-cover"
+                  />
+                </div>
+                <div class="p-6 space-y-2 flex-1">
+                  <span class="text-xs font-mono font-semibold text-amber-700 block">
+                    Step {item.step}
+                  </span>
+                  <h3 class="text-lg font-bold font-display text-slate-950">
+                    {item.title}
+                  </h3>
+                  <p class="text-sm text-slate-600 leading-relaxed">
+                    {item.desc}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <!-- Why Use Amberly Digital -->
+        <div class="pt-12 border-t border-slate-200 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          <div class="lg:col-span-5 space-y-3">
+            <p class="text-xs font-mono uppercase tracking-widest text-amber-700 font-semibold">
+              Why Amberly
+            </p>
+            <h2 class="text-2xl sm:text-3xl font-bold font-display text-slate-950 tracking-tight leading-snug">
+              Built for teams that ship daily.
+            </h2>
+            <p class="text-sm sm:text-base text-slate-600 leading-relaxed">
+              Catalog speed without studio booking delays.
+            </p>
+          </div>
+
+          <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4">
+            {platformBenefits.map((point) => (
+              <div class="flex items-start gap-3 py-1">
+                <span
+                  class="w-1.5 h-1.5 rounded-full bg-amber-500 mt-2 shrink-0"
+                  aria-hidden="true"
+                />
+                <p class="text-sm text-slate-700 leading-relaxed">{point}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
-    </div>
+    </section>
 
-    <!-- Ticker Outer Wrapper -->
-    <div class="marquee-container py-4">
-      <div class="marquee-fade-left"></div>
-      <div class="marquee-fade-right"></div>
+    <!-- ===================================================================
+         SECTION 7: PRICING & FREE TRIAL
+         =================================================================== -->
+    <section
+      id="pricing-preview"
+      class="py-16 sm:py-20 lg:py-24 bg-white border-b border-slate-200/80 scroll-reveal"
+    >
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10 sm:mb-12">
+          <div class="max-w-2xl space-y-2">
+            <p class="text-xs font-mono uppercase tracking-widest text-amber-700 font-semibold">
+              Pricing
+            </p>
+            <h2 class="text-3xl sm:text-4xl font-bold font-display text-slate-950 tracking-tight">
+              Start free with 50 credits.
+            </h2>
+            <p class="text-sm sm:text-base text-slate-600">
+              No card required to start.
+            </p>
+          </div>
 
-      <!-- Ticker Track (Repeated for seamless loop) -->
-      <div class="marquee-track">
-        <!-- First Set -->
-        {capabilities.map((item) => (
           <a
-            href={item.link}
-            class={`flex items-center gap-4 border-2 border-slate-950 px-6 py-4.5 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] ${item.color} select-none`}
+            href="/pricing"
+            data-ga-event="pricing_cta_click"
+            data-ga-label="homepage_explore_pricing"
+            class="border border-slate-300 hover:border-slate-950 bg-white text-slate-950 font-semibold py-3 px-6 text-sm rounded-full transition-colors inline-flex items-center justify-center gap-2 self-start md:self-auto min-h-[44px]"
           >
-            <div class="flex items-center justify-center shrink-0 w-10 h-10 bg-white/40 border border-slate-950/10 rounded-none text-slate-950">
-              <Fragment set:html={item.icon} />
-            </div>
-            <span class="font-display font-black text-slate-950 text-lg uppercase tracking-tight whitespace-nowrap">
-              {item.label}
-            </span>
+            <span>Explore Pricing</span>
+            <span aria-hidden="true">→</span>
           </a>
-        ))}
-        <!-- Second Set (Duplicate for seamless loop) -->
-        {capabilities.map((item) => (
-          <a
-            href={item.link}
-            class={`flex items-center gap-4 border-2 border-slate-950 px-6 py-4.5 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] ${item.color} select-none`}
-          >
-            <div class="flex items-center justify-center shrink-0 w-10 h-10 bg-white/40 border border-slate-950/10 rounded-none text-slate-950">
-              <Fragment set:html={item.icon} />
-            </div>
-            <span class="font-display font-black text-slate-950 text-lg uppercase tracking-tight whitespace-nowrap">
-              {item.label}
-            </span>
-          </a>
-        ))}
-      </div>
-    </div>
+        </div>
 
-    <style>
-      @keyframes marquee {
-        0% {
-          transform: translateX(0);
-        }
-        100% {
-          transform: translateX(-50%);
-        }
-      }
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8 items-stretch">
+          <!-- Free Trial Card -->
+          <div class="rounded-3xl border border-slate-200 bg-[#FAF9F5] p-6 sm:p-8 flex flex-col justify-between gap-6">
+            <div class="space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-sm font-semibold text-slate-950">Free Trial</span>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-white border border-slate-200 text-slate-700">
+                  NO CARD REQUIRED
+                </span>
+              </div>
 
-      .marquee-container {
-        overflow: hidden;
-        white-space: nowrap;
-        position: relative;
-        width: 100%;
-      }
+              <div class="flex items-baseline gap-2">
+                <span class="text-4xl font-bold font-display text-slate-950">
+                  50 Credits
+                </span>
+                <span class="text-xs text-slate-500">on Google Sign-In</span>
+              </div>
 
-      .marquee-track {
-        display: inline-flex;
-        gap: 2rem;
-        animation: marquee 25s linear infinite;
-        width: max-content;
-      }
+              <p class="text-sm text-slate-600 leading-relaxed">
+                Everything you can generate with 50 free credits:
+              </p>
 
-      /* Pause on hover to allow clicking links */
-      .marquee-track:hover {
-        animation-play-state: paused;
-      }
-
-      /* Fading gradient overlays on the sides */
-      .marquee-fade-left {
-        position: absolute;
-        left: 0;
-        top: 0;
-        bottom: 0;
-        width: 100px;
-        background: linear-gradient(to right, white, transparent);
-        z-index: 10;
-        pointer-events: none;
-      }
-
-      .marquee-fade-right {
-        position: absolute;
-        right: 0;
-        top: 0;
-        bottom: 0;
-        width: 100px;
-        background: linear-gradient(to left, white, transparent);
-        z-index: 10;
-        pointer-events: none;
-      }
-    </style>
-  </section>
-
-  <!-- A PRACTICAL APPROACH SECTION -->
-  <section
-    class="py-20 bg-white border-b-2 border-slate-950 scroll-reveal"
-    id="agency-process"
-  >
-    <div class="max-w-8xl mx-auto px-6 lg:px-12">
-      <div class="max-w-3xl mb-12">
-        <span class="text-xs font-mono font-bold text-amber-600 uppercase tracking-widest block mb-2">
-          ⚡ HOW WE WORK
-        </span>
-        <h2 class="text-4xl lg:text-5xl font-black text-slate-950 uppercase tracking-tight font-display leading-tight mb-4">
-          A Practical Approach
-        </h2>
-        <p class="text-slate-600 text-base sm:text-lg font-medium leading-relaxed">
-          We don't build AI for the sake of it. We map your real workflows,
-          identify where AI creates genuine leverage, and build systems that
-          actually get used.
-        </p>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
-        <!-- Step 1: Map Your Workflows -->
-        <div class="flex flex-col justify-between p-8 rounded-3xl border-2 border-slate-950 bg-gradient-to-b from-[#FFFDF5] to-white hover:shadow-[6px_6px_0px_0px_rgba(252,211,77,1)] hover:-translate-y-1 transition-all duration-300 group relative overflow-hidden">
-          <div>
-            <div class="flex items-center justify-between mb-6">
-              <span class="w-12 h-12 rounded-2xl bg-[#FCD34D] border-2 border-slate-950 flex items-center justify-center font-display font-black text-xl text-slate-950 shadow-[3px_3px_0px_0px_rgba(2,6,23,1)] group-hover:scale-105 transition-transform">
-                01
-              </span>
-              <div class="w-10 h-10 rounded-xl bg-amber-400/20 border border-amber-500/30 flex items-center justify-center text-amber-950">
-                <svg
-                  class="w-5 h-5"
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-                  <polyline points="2 17 12 22 22 17"></polyline>
-                  <polyline points="2 12 12 17 22 12"></polyline>
-                </svg>
+              <div class="pt-3 border-t border-slate-200/80 space-y-2.5 text-sm text-slate-700">
+                <div class="flex items-center justify-between gap-2">
+                  <span><strong class="text-slate-950">12</strong> clothing or AI images</span>
+                  <span class="text-xs font-mono text-slate-500">Amber 2.0</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span><span class="text-[11px] font-mono font-bold text-amber-700 mr-1.5">OR</span><strong class="text-slate-950">5</strong> next-gen images</span>
+                  <span class="text-xs font-mono text-slate-500">Amber 2.5</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span><span class="text-[11px] font-mono font-bold text-amber-700 mr-1.5">OR</span><strong class="text-slate-950">2 × 5s</strong> AI videos</span>
+                  <span class="text-xs font-mono text-slate-500">720p HD</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span><span class="text-[11px] font-mono font-bold text-amber-700 mr-1.5">OR</span><strong class="text-slate-950">1 × 8s</strong> AI video</span>
+                  <span class="text-xs font-mono text-slate-500">1080p Full HD</span>
+                </div>
               </div>
             </div>
 
-            <!-- Mini Visual Widget: Workflow Mapping -->
-            <div class="my-4 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-between gap-1.5 text-[11px] font-mono select-none">
-              <span class="px-2 py-1 rounded-md bg-amber-300 border border-slate-950 font-bold text-slate-950">
-                Workflow
-              </span>
-              <svg
-                class="w-3.5 h-3.5 text-amber-700 shrink-0"
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M5 12h14"></path>
-                <path d="m12 5 7 7-7 7"></path>
-              </svg>
-              <span class="px-2 py-1 rounded-md bg-white border border-slate-950 font-bold text-slate-950 shadow-xs">
-                AI Audit
-              </span>
-              <svg
-                class="w-3.5 h-3.5 text-amber-700 shrink-0"
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M5 12h14"></path>
-                <path d="m12 5 7 7-7 7"></path>
-              </svg>
-              <span class="px-2 py-1 rounded-md bg-slate-950 text-white font-bold">
-                Impact
-              </span>
-            </div>
-
-            <h3 class="text-xl font-bold font-display text-slate-950 uppercase tracking-tight mb-3">
-              Map Your Workflows
-            </h3>
-            <p class="text-slate-600 text-sm leading-relaxed font-medium">
-              We identify bottlenecks and uncover where AI delivers the biggest
-              impact.
-            </p>
+            <a
+              href="/ai-studio?mode=clothing"
+              data-ga-event="signup_cta_click"
+              data-ga-label="pricing_free_trial"
+              class="w-full bg-white hover:bg-slate-100 border border-slate-300 text-slate-950 font-semibold py-3 px-6 text-sm rounded-full transition-colors text-center min-h-[46px] flex items-center justify-center"
+            >
+              Start Free
+            </a>
           </div>
-        </div>
 
-        <!-- Step 2: Build Your AI Solution -->
-        <div class="flex flex-col justify-between p-8 rounded-3xl border-2 border-slate-950 bg-gradient-to-b from-[#F0FDFD] to-white hover:shadow-[6px_6px_0px_0px_rgba(135,230,249,1)] hover:-translate-y-1 transition-all duration-300 group relative overflow-hidden">
-          <div>
-            <div class="flex items-center justify-between mb-6">
-              <span class="w-12 h-12 rounded-2xl bg-[#87E6F9] border-2 border-slate-950 flex items-center justify-center font-display font-black text-xl text-slate-950 shadow-[3px_3px_0px_0px_rgba(2,6,23,1)] group-hover:scale-105 transition-transform">
-                02
-              </span>
-              <div class="w-10 h-10 rounded-xl bg-cyan-400/20 border border-cyan-500/30 flex items-center justify-center text-cyan-950">
-                <svg
-                  class="w-5 h-5"
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <rect width="18" height="18" x="3" y="3" rx="2"></rect>
-                  <rect width="6" height="6" x="9" y="9"></rect>
-                  <line x1="9" x2="9" y1="1" y2="4"></line>
-                  <line x1="15" x2="15" y1="1" y2="4"></line>
-                  <line x1="9" x2="9" y1="20" y2="23"></line>
-                  <line x1="15" x2="15" y1="20" y2="23"></line>
-                  <line x1="20" x2="23" y1="9" y2="9"></line>
-                  <line x1="20" x2="23" y1="14" y2="14"></line>
-                  <line x1="1" x2="4" y1="9" y2="9"></line>
-                  <line x1="1" x2="4" y1="14" y2="14"></line>
-                </svg>
+          <!-- Amber Pro Card -->
+          <div class="rounded-3xl border border-amber-300/90 bg-gradient-to-b from-amber-50/70 to-white p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-[0_18px_50px_-20px_rgba(245,158,11,0.18)]">
+            <div class="space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-sm font-semibold text-slate-950">Amber Pro</span>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-amber-400/90 text-slate-950">
+                  1,000 CREDITS / MO
+                </span>
+              </div>
+
+              <div class="flex items-baseline gap-2">
+                <span class="text-4xl font-bold font-display text-slate-950">
+                  $15
+                </span>
+                <span class="text-xs text-slate-500">/ month</span>
+              </div>
+
+              <p class="text-sm text-slate-600 leading-relaxed">
+                Up to <strong class="text-slate-950">250 clothing shots/mo</strong>, plus 2K &amp; 12s video.
+              </p>
+
+              <div class="pt-3 border-t border-amber-200/70 space-y-2 text-xs text-slate-700">
+                <div class="flex items-center gap-2">
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                  <span>1,000 credits/mo across Photo &amp; Video</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                  <span>2K Ultra HD &amp; 12s video unlocked</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                  <span>3 concurrent jobs &amp; auto credit refund</span>
+                </div>
               </div>
             </div>
 
-            <!-- Mini Visual Widget: Solution Build -->
-            <div class="my-4 p-3 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-between text-xs font-mono select-none">
-              <div class="flex items-center gap-2">
-                <span class="w-2.5 h-2.5 rounded-full bg-cyan-500 animate-pulse"></span>
-                <span class="font-bold text-slate-900">Custom AI System</span>
-              </div>
-              <span class="px-2 py-0.5 rounded-md bg-[#87E6F9] border border-slate-950 text-[10px] font-black uppercase text-slate-950">
-                In Testing
-              </span>
-            </div>
-
-            <h3 class="text-xl font-bold font-display text-slate-950 uppercase tracking-tight mb-3">
-              Build Your AI Solution
-            </h3>
-            <p class="text-slate-600 text-sm leading-relaxed font-medium">
-              We build, test, and iterate with you until the solution is
-              production-ready.
-            </p>
-          </div>
-        </div>
-
-        <!-- Step 3: Deploy & Launch -->
-        <div class="flex flex-col justify-between p-8 rounded-3xl border-2 border-slate-950 bg-gradient-to-b from-[#F7FEE7] to-white hover:shadow-[6px_6px_0px_0px_rgba(163,230,53,1)] hover:-translate-y-1 transition-all duration-300 group relative overflow-hidden">
-          <div>
-            <div class="flex items-center justify-between mb-6">
-              <span class="w-12 h-12 rounded-2xl bg-[#A3E635] border-2 border-slate-950 flex items-center justify-center font-display font-black text-xl text-slate-950 shadow-[3px_3px_0px_0px_rgba(2,6,23,1)] group-hover:scale-105 transition-transform">
-                03
-              </span>
-              <div class="w-10 h-10 rounded-xl bg-lime-400/20 border border-lime-500/30 flex items-center justify-center text-lime-950">
-                <svg
-                  class="w-5 h-5"
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"></path>
-                  <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"></path>
-                </svg>
-              </div>
-            </div>
-
-            <!-- Mini Visual Widget: Deploy & Launch -->
-            <div class="my-4 p-3 rounded-2xl bg-lime-500/10 border border-lime-500/20 flex items-center justify-between text-xs font-mono select-none">
-              <div class="flex items-center gap-1.5">
-                <svg
-                  class="w-4 h-4 text-lime-600 shrink-0"
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="3"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <polyline points="20 6 9 17 4 12"></polyline>
-                </svg>
-                <span class="font-bold text-slate-900">Deployed & Live</span>
-              </div>
-              <span class="px-2 py-0.5 rounded-md bg-[#A3E635] border border-slate-950 text-[10px] font-black uppercase text-slate-950">
-                100% Owned
-              </span>
-            </div>
-
-            <h3 class="text-xl font-bold font-display text-slate-950 uppercase tracking-tight mb-3">
-              Deploy & Launch
-            </h3>
-            <p class="text-slate-600 text-sm leading-relaxed font-medium">
-              We deploy, monitor, and hand over everything with full
-              documentation and ownership.
-            </p>
+            <a
+              href="/pricing"
+              data-ga-event="pricing_cta_click"
+              data-ga-label="pricing_amber_pro_card"
+              class="w-full bg-slate-950 hover:bg-slate-800 text-white font-semibold py-3 px-6 text-sm rounded-full transition-colors text-center min-h-[46px] flex items-center justify-center gap-2"
+            >
+              <span>Explore Pricing</span>
+              <span aria-hidden="true">→</span>
+            </a>
           </div>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- WHY BUSINESSES CHOOSE US SECTION -->
-  <section
-    class="py-24 bg-white border-b-2 border-slate-950 scroll-reveal"
-    id="why-choose-us"
-  >
-    <div class="max-w-7xl mx-auto px-6 lg:px-12">
-      <div class="max-w-3xl mx-auto text-center mb-16">
-        <span class="text-xs font-mono font-bold text-amber-600 uppercase tracking-widest block mb-3">
-          WHY PARTNER WITH US
-        </span>
-        <h2 class="text-4xl sm:text-5xl lg:text-6xl font-display font-black text-slate-950 uppercase tracking-tight leading-none mb-6">
-          Why Businesses <br />
-          <span class="text-amber-500">Choose Us ?</span>
-        </h2>
-        <p class="text-slate-600 text-lg sm:text-xl font-semibold leading-relaxed">
-          We eliminate technical risk, accelerate deployment, and engineer
-          custom AI solutions tailored specifically to your operational
-          workflows.
-        </p>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
-        <!-- Item 1: Try Before You Commit -->
-        <div class="flex flex-col justify-between p-8 rounded-3xl border-2 border-slate-950 bg-slate-50/50 hover:bg-white hover:shadow-[6px_6px_0px_0px_rgba(2,6,23,1)] hover:-translate-y-1 transition-all duration-300 group">
-          <div>
-            <div class="w-14 h-14 rounded-2xl bg-[#FCD34D] border-2 border-slate-950 flex items-center justify-center mb-6 shadow-[3px_3px_0px_0px_rgba(2,6,23,1)] group-hover:scale-105 transition-transform">
-              <svg
-                class="w-7 h-7 text-slate-950"
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <rect width="18" height="14" x="3" y="3" rx="2"></rect>
-                <path d="m9 8 6 4-6 4Z"></path>
-                <line x1="12" x2="12" y1="17" y2="21"></line>
-                <line x1="8" x2="16" y1="21" y2="21"></line>
-              </svg>
-            </div>
-            <h3 class="text-xl font-bold font-display text-slate-950 uppercase tracking-tight mb-3">
-              Try Before You Commit
-            </h3>
-            <p class="text-slate-600 text-sm leading-relaxed font-medium">
-              Test live AI solutions before making a decision.
+    <!-- ===================================================================
+         SECTION 8: CUSTOM REQUIREMENTS / BUSINESS INQUIRIES
+         =================================================================== -->
+    <section
+      id="custom-request"
+      class="py-16 sm:py-20 lg:py-24 bg-[#FAF9F5] border-b border-slate-200/80 scroll-reveal"
+    >
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+          <div class="lg:col-span-5 space-y-5">
+            <p class="text-xs font-mono uppercase tracking-widest text-amber-700 font-semibold">
+              Custom &amp; Bulk
             </p>
+            <h2 class="text-3xl sm:text-4xl font-bold font-display text-slate-950 tracking-tight leading-tight">
+              Need higher volume or custom presets?
+            </h2>
+            <p class="text-sm sm:text-base text-slate-600 leading-relaxed">
+              Share your catalog volume or workflow needs—we reply within 12 hours.
+            </p>
+
+            <div class="space-y-3 pt-2 text-sm text-slate-700">
+              <div class="flex items-start gap-3">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-500 mt-2 shrink-0" />
+                <span>Higher credit limits &amp; batch capacity</span>
+              </div>
+              <div class="flex items-start gap-3">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-500 mt-2 shrink-0" />
+                <span>Custom brand scenes, presets &amp; API access</span>
+              </div>
+              <div class="flex items-start gap-3">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-500 mt-2 shrink-0" />
+                <span>Direct reply within 12 hours</span>
+              </div>
+            </div>
           </div>
-        </div>
 
-        <!-- Item 2: Direct Founder Access -->
-        <div class="flex flex-col justify-between p-8 rounded-3xl border-2 border-slate-950 bg-slate-50/50 hover:bg-white hover:shadow-[6px_6px_0px_0px_rgba(2,6,23,1)] hover:-translate-y-1 transition-all duration-300 group">
-          <div>
-            <div class="w-14 h-14 rounded-2xl bg-[#F9A8D4] border-2 border-slate-950 flex items-center justify-center mb-6 shadow-[3px_3px_0px_0px_rgba(2,6,23,1)] group-hover:scale-105 transition-transform">
-              <svg
-                class="w-7 h-7 text-slate-950"
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-                <circle cx="9" cy="7" r="4"></circle>
-                <polyline points="16 11 18 13 22 9"></polyline>
-              </svg>
-            </div>
-            <h3 class="text-xl font-bold font-display text-slate-950 uppercase tracking-tight mb-3">
-              Direct Founder Access
-            </h3>
-            <p class="text-slate-600 text-sm leading-relaxed font-medium">
-              Work directly with the people building your solution.
-            </p>
-          </div>
-        </div>
-
-        <!-- Item 3: Fast Delivery -->
-        <div class="flex flex-col justify-between p-8 rounded-3xl border-2 border-slate-950 bg-slate-50/50 hover:bg-white hover:shadow-[6px_6px_0px_0px_rgba(2,6,23,1)] hover:-translate-y-1 transition-all duration-300 group">
-          <div>
-            <div class="w-14 h-14 rounded-2xl bg-[#87E6F9] border-2 border-slate-950 flex items-center justify-center mb-6 shadow-[3px_3px_0px_0px_rgba(2,6,23,1)] group-hover:scale-105 transition-transform">
-              <svg
-                class="w-7 h-7 text-slate-950"
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-              </svg>
-            </div>
-            <h3 class="text-xl font-bold font-display text-slate-950 uppercase tracking-tight mb-3">
-              Fast Delivery
-            </h3>
-            <p class="text-slate-600 text-sm leading-relaxed font-medium">
-              AI solutions delivered in days or weeks, not months.
-            </p>
-          </div>
-        </div>
-
-        <!-- Item 4: Custom Built -->
-        <div class="flex flex-col justify-between p-8 rounded-3xl border-2 border-slate-950 bg-slate-50/50 hover:bg-white hover:shadow-[6px_6px_0px_0px_rgba(2,6,23,1)] hover:-translate-y-1 transition-all duration-300 group">
-          <div>
-            <div class="w-14 h-14 rounded-2xl bg-[#A4E8D7] border-2 border-slate-950 flex items-center justify-center mb-6 shadow-[3px_3px_0px_0px_rgba(2,6,23,1)] group-hover:scale-105 transition-transform">
-              <svg
-                class="w-7 h-7 text-slate-950"
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <rect width="8" height="8" x="3" y="3" rx="1"></rect>
-                <rect width="8" height="8" x="13" y="3" rx="1"></rect>
-                <rect width="8" height="8" x="3" y="13" rx="1"></rect>
-                <rect width="8" height="8" x="13" y="13" rx="1"></rect>
-              </svg>
-            </div>
-            <h3 class="text-xl font-bold font-display text-slate-950 uppercase tracking-tight mb-3">
-              Custom Built
-            </h3>
-            <p class="text-slate-600 text-sm leading-relaxed font-medium">
-              Every solution is tailored to your business and workflows.
-            </p>
-          </div>
-        </div>
-
-        <!-- Item 5: Continuous Improvement -->
-        <div class="flex flex-col justify-between p-8 rounded-3xl border-2 border-slate-950 bg-slate-50/50 hover:bg-white hover:shadow-[6px_6px_0px_0px_rgba(2,6,23,1)] hover:-translate-y-1 transition-all duration-300 group">
-          <div>
-            <div class="w-14 h-14 rounded-2xl bg-[#C084FC] border-2 border-slate-950 flex items-center justify-center mb-6 shadow-[3px_3px_0px_0px_rgba(2,6,23,1)] group-hover:scale-105 transition-transform">
-              <svg
-                class="w-7 h-7 text-slate-950"
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
-                <polyline points="16 7 22 7 22 13"></polyline>
-              </svg>
-            </div>
-            <h3 class="text-xl font-bold font-display text-slate-950 uppercase tracking-tight mb-3">
-              Continuous Improvement
-            </h3>
-            <p class="text-slate-600 text-sm leading-relaxed font-medium">
-              We refine and improve your AI as your business evolves.
-            </p>
-          </div>
-        </div>
-
-        <!-- Item 6: Transparent Pricing -->
-        <div class="flex flex-col justify-between p-8 rounded-3xl border-2 border-slate-950 bg-slate-50/50 hover:bg-white hover:shadow-[6px_6px_0px_0px_rgba(2,6,23,1)] hover:-translate-y-1 transition-all duration-300 group">
-          <div>
-            <div class="w-14 h-14 rounded-2xl bg-[#A3E635] border-2 border-slate-950 flex items-center justify-center mb-6 shadow-[3px_3px_0px_0px_rgba(2,6,23,1)] group-hover:scale-105 transition-transform">
-              <svg
-                class="w-7 h-7 text-slate-950"
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                <path d="m9 12 2 2 4-4"></path>
-              </svg>
-            </div>
-            <h3 class="text-xl font-bold font-display text-slate-950 uppercase tracking-tight mb-3">
-              Transparent Pricing
-            </h3>
-            <p class="text-slate-600 text-sm leading-relaxed font-medium">
-              Fixed pricing with clear proposals and no hidden fees.
-            </p>
+          <div class="lg:col-span-7">
+            <AreaPartnerBooking client:visible />
           </div>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- BOOKING SECTION -->
-  <section
-    class="py-24 bg-[#FAF9F5] border-b-2 border-slate-950 scroll-reveal"
-    id="book-a-call"
-  >
-    <div class="max-w-7xl mx-auto px-6 lg:px-12">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-14 items-center">
-        <!-- Left: Book Free Call -->
-        <div class="lg:col-span-5 text-left">
-          <span class="text-xs font-mono font-bold text-amber-600 uppercase tracking-widest block mb-3">
-            ⚡ LET'S TALK
-          </span>
-          <h2 class="text-4xl sm:text-5xl lg:text-6xl font-black font-display text-slate-950 uppercase tracking-tight leading-none mb-5">
-            Book a Free <span class="text-amber-500">Discovery Call</span>
-          </h2>
-          <p class="text-slate-600 text-base sm:text-lg font-medium leading-relaxed mb-8">
-            20 minutes. No commitment. We'll listen to your situation and tell
-            you honestly whether we can help.
+    <!-- ===================================================================
+         SECTION 9: ACCESSIBLE ACCORDION FAQ
+         =================================================================== -->
+    <section
+      id="faq"
+      class="py-16 sm:py-20 lg:py-24 bg-white border-b border-slate-200/80 scroll-reveal"
+    >
+      <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-10">
+        <div class="text-center mb-10 sm:mb-12 space-y-2">
+          <p class="text-xs font-mono uppercase tracking-widest text-amber-700 font-semibold">
+            FAQ
           </p>
-
-          <div class="space-y-4">
-            <div class="flex items-start gap-3.5">
-              <div class="w-10 h-10 rounded-xl bg-[#FCD34D] border-2 border-slate-950 flex items-center justify-center shrink-0 shadow-[2px_2px_0px_0px_rgba(2,6,23,1)] text-slate-950">
-                <svg
-                  class="w-5 h-5"
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <circle cx="12" cy="12" r="10"></circle>
-                  <polyline points="12 6 12 12 16 14"></polyline>
-                </svg>
-              </div>
-              <div>
-                <h3 class="text-sm font-black font-display uppercase tracking-tight text-slate-950">
-                  20-Minute Strategy Session
-                </h3>
-                <p class="text-xs sm:text-sm text-slate-600 font-medium">
-                  Focused audit of your workflows, bottlenecks, and AI
-                  opportunities.
-                </p>
-              </div>
-            </div>
-
-            <div class="flex items-start gap-3.5">
-              <div class="w-10 h-10 rounded-xl bg-[#87E6F9] border-2 border-slate-950 flex items-center justify-center shrink-0 shadow-[2px_2px_0px_0px_rgba(2,6,23,1)] text-slate-950">
-                <svg
-                  class="w-5 h-5"
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-                </svg>
-              </div>
-              <div>
-                <h3 class="text-sm font-black font-display uppercase tracking-tight text-slate-950">
-                  Try Before You Commit
-                </h3>
-                <p class="text-xs sm:text-sm text-slate-600 font-medium">
-                  See tailored prototypes and a clear implementation plan first.
-                </p>
-              </div>
-            </div>
-
-            <div class="flex items-start gap-3.5">
-              <div class="w-10 h-10 rounded-xl bg-[#A3E635] border-2 border-slate-950 flex items-center justify-center shrink-0 shadow-[2px_2px_0px_0px_rgba(2,6,23,1)] text-slate-950">
-                <svg
-                  class="w-5 h-5"
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                  <path d="m9 12 2 2 4-4"></path>
-                </svg>
-              </div>
-              <div>
-                <h3 class="text-sm font-black font-display uppercase tracking-tight text-slate-950">
-                  Fixed Pricing &amp; Full Ownership
-                </h3>
-                <p class="text-xs sm:text-sm text-slate-600 font-medium">
-                  Clear proposals with zero hidden fees and 100% IP ownership.
-                </p>
-              </div>
-            </div>
-          </div>
+          <h2 class="text-3xl sm:text-4xl font-display font-bold text-slate-950 tracking-tight">
+            Frequently asked questions
+          </h2>
         </div>
 
-        <!-- Right: Form -->
-        <div class="lg:col-span-7">
-          <AreaPartnerBooking client:visible />
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- FAQ SECTION -->
-  <section
-    class="py-24 bg-white border-b-2 border-slate-950 scroll-reveal"
-    id="faq"
-  >
-    <div class="max-w-4xl mx-auto px-6 lg:px-12">
-      <div class="text-center mb-16">
-        <span class="text-xs font-mono font-bold text-amber-600 uppercase tracking-widest block mb-3">
-          ⚡ GOT QUESTIONS?
-        </span>
-        <h2 class="text-4xl sm:text-5xl font-display font-black text-slate-950 uppercase tracking-tight leading-none mb-4">
-          Everything You Need <span class="text-amber-500">To Know</span>
-        </h2>
-      </div>
-
-      <div class="divide-y-2 divide-slate-100">
-        {faqItems.map((item) => (
-          <div class="py-7 group">
-            <h3 class="font-bold font-display text-slate-950 text-lg sm:text-xl uppercase tracking-tight mb-2.5 flex items-start gap-3.5">
-              <span class="w-7 h-7 rounded-xl bg-amber-400 border-2 border-slate-950 flex items-center justify-center shrink-0 mt-0.5 shadow-[2px_2px_0px_0px_rgba(2,6,23,1)] text-slate-950">
+        <div class="divide-y divide-slate-200 border-y border-slate-200">
+          {faqItems.map((item, idx) => (
+            <details class="group py-5" open={idx === 0}>
+              <summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-display font-semibold text-base sm:text-lg text-slate-950 hover:text-amber-700 transition-colors select-none min-h-[44px]">
+                <span>{item.q}</span>
                 <svg
-                  class="w-4 h-4"
+                  class="w-4 h-4 text-slate-400 group-open:rotate-180 group-open:text-slate-950 transition-transform duration-200 shrink-0"
+                  xmlns="http://www.w3.org/2000/svg"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
-                  stroke-width="2.5"
+                  stroke-width="2"
                   stroke-linecap="round"
                   stroke-linejoin="round"
+                  aria-hidden="true"
                 >
-                  <circle cx="12" cy="12" r="10" />
-                  <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
-                  <line x1="12" y1="17" x2="12.01" y2="17" />
+                  <path d="m6 9 6 6 6-6" />
                 </svg>
-              </span>
-              {item.q}
-            </h3>
-            <p class="text-slate-600 font-medium text-base leading-relaxed pl-10">
-              {item.a}
-            </p>
-          </div>
-        ))}
+              </summary>
+              <p class="pt-3 pr-6 text-sm text-slate-600 leading-relaxed">
+                {item.a}
+              </p>
+            </details>
+          ))}
+        </div>
       </div>
-    </div>
-  </section>
+    </section>
+  </main>
 
-  <!-- PERF_OPT: Changed client:load to client:visible to defer loading. Change back to client:load if needed. -->
   <Footer client:visible />
 </BaseLayout>

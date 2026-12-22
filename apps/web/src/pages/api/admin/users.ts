@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { requireAdminWithRateLimit } from "@/lib/adminAuth";
+import { fetchAdminUserProfile } from "@/lib/adminProfile";
 
 export const GET: APIRoute = async (context) => {
   const { auth, errorResponse } = await requireAdminWithRateLimit(context);
@@ -7,13 +8,30 @@ export const GET: APIRoute = async (context) => {
   const { adminSecret, backendUrl } = auth;
 
   const { searchParams } = new URL(context.request.url);
+  const profileId = searchParams.get("profile_id");
+  if (profileId) {
+    return fetchAdminUserProfile(auth, profileId);
+  }
+
   const search = searchParams.get("search") || "";
+  const plan = searchParams.get("plan") || "";
+  const activity = searchParams.get("activity") || "";
+  const sortBy = searchParams.get("sort_by") || "";
   const page = searchParams.get("page") || "1";
   const limit = searchParams.get("limit") || "50";
 
+  const query = new URLSearchParams({
+    ...(search ? { search } : {}),
+    ...(plan ? { plan } : {}),
+    ...(activity ? { activity } : {}),
+    ...(sortBy ? { sort_by: sortBy } : {}),
+    page,
+    limit,
+  });
+
   try {
     const backendRes = await fetch(
-      `${backendUrl}/admin/users?search=${encodeURIComponent(search)}&page=${page}&limit=${limit}`,
+      `${backendUrl}/admin/users?${query.toString()}`,
       {
         method: "GET",
         headers: {

@@ -34,7 +34,7 @@ export const BLOG_POSTS: Record<string, BlogPost> = {
       <h3>Why Watermarks Kill Ad Performance</h3>
       <p>Many free AI video generators stamp a corner logo onto free exports. On paid social feeds or product landing pages, a visible third-party watermark immediately lowers trust and hurts click-through rates.</p>
 
-      <p>With Amberly Digital's <a href="/free-video-generation" class="text-amber-700 font-bold underline">free AI video generator</a>, every MP4 export—including clips created with your <strong>30 free sign-up credits</strong>—renders cleanly without watermarks.</p>
+      <p>With Amberly Digital's <a href="/free-video-generation" class="text-amber-700 font-bold underline">free AI video generator</a>, every MP4 export—including clips created with your <strong>50 free sign-up credits</strong>—renders cleanly without watermarks.</p>
 
       <h3>Step 1: Start With a Clean Product Keyframe</h3>
       <p>Before generating motion, make sure your source image has clean lighting and unobstructed edges. If you don't have studio photography yet, you can generate a custom product visual first using our <a href="/free-image-generation" class="text-amber-700 font-bold underline">free AI image generator</a> with Amber 2.0, 2.1, or 2.5 Flash.</p>
@@ -64,7 +64,7 @@ export const BLOG_POSTS: Record<string, BlogPost> = {
     faqs: [
       {
         q: "Does Amber AI Studio add a watermark to free image-to-video exports?",
-        a: "No. All MP4 exports from Amber AI Studio are clean and watermark-free, including videos generated with the 30 free credits provided on sign up."
+        a: "No. All MP4 exports from Amber AI Studio are clean and watermark-free, including videos generated with the 50 free credits provided on sign up."
       },
       {
         q: "Which aspect ratios work best for image-to-video social ads?",
@@ -72,7 +72,7 @@ export const BLOG_POSTS: Record<string, BlogPost> = {
       },
       {
         q: "How many free credits do I need for a test clip?",
-        a: "A 5-second 720p clip costs 20 credits, and new accounts receive 30 free credits on Google Sign-In—enough to render a 5s 720p, 8s 720p, or 5s 1080p clip."
+        a: "A 5-second 720p clip costs 20 credits, and new accounts receive 50 free credits on Google Sign-In—enough to render a 5s 720p, 8s 720p, or 5s 1080p clip."
       }
     ]
   },
@@ -128,7 +128,7 @@ export const BLOG_POSTS: Record<string, BlogPost> = {
       </blockquote>
 
       <h3>What to Avoid in Text-to-Video Prompts</h3>
-      <p>Skip buzzword salad like "hyperrealistic masterpiece 16k award winning" and avoid asking for fast cuts ("then cut to a wide shot"). Keep your instructions physical and optical, and test in <a href="/ai-studio" class="text-amber-700 font-bold underline">Amber AI Studio</a> using your 30 free sign-up credits.</p>
+      <p>Skip buzzword salad like "hyperrealistic masterpiece 16k award winning" and avoid asking for fast cuts ("then cut to a wide shot"). Keep your instructions physical and optical, and test in <a href="/ai-studio" class="text-amber-700 font-bold underline">Amber AI Studio</a> using your 50 free sign-up credits.</p>
     `,
     faqs: [
       {
@@ -176,13 +176,13 @@ export const BLOG_POSTS: Record<string, BlogPost> = {
       <p>Unless you need a single uninterrupted establishing shot, most high-retention ads and social edits cut every 2 to 4 seconds anyway. Generating two distinct <strong>5s</strong> angles gives you more pacing variety in your timeline than one long 12s clip—for nearly the same credit spend.</p>
 
       <h3>A Zero-Waste Workflow</h3>
-      <p>If you are starting with your <strong>30 free sign-up credits</strong>, run a 5s 720p or 5s 1080p shot using a clear single-move prompt (or an existing image keyframe). If a generation ever fails, Amber AI Studio automatically refunds your credits so you never lose balance on failed runs.</p>
+      <p>If you are starting with your <strong>50 free sign-up credits</strong>, run a 5s 720p or 5s 1080p shot using a clear single-move prompt (or an existing image keyframe). If a generation ever fails, Amber AI Studio automatically refunds your credits so you never lose balance on failed runs.</p>
 
       <p>Check the full model matrix on our <a href="/pricing" class="text-amber-700 font-bold underline">Pricing page</a> or launch <a href="/ai-studio" class="text-amber-700 font-bold underline">Amber AI Studio</a> to test your first clip.</p>
     `,
     faqs: [
       {
-        q: "Can I generate a 1080p AI video using the 30 free sign-up credits?",
+        q: "Can I generate a 1080p AI video using the 50 free sign-up credits?",
         a: "Yes. A 5-second 1080p / 1K video costs 30 credits, and an 8-second 720p video also costs 30 credits, so both fit inside the free sign-up bonus."
       },
       {
@@ -232,7 +232,7 @@ export const BLOG_POSTS: Record<string, BlogPost> = {
       </blockquote>
 
       <h3>Turn Your Best Product Still Into a Video Ad</h3>
-      <p>Once you generate an image you love in Landscape (1024x576), Portrait (576x1024), or Square (1024x1024), don't stop at a static banner. Send that exact image into our <a href="/free-video-generation" class="text-amber-700 font-bold underline">free AI video generator</a> to add subtle camera motion and export a watermark-free MP4 for your ad creative.</p>
+      <p>Once you generate an image you love in Landscape (1024x576), Portrait (576x1024), or Square (1024x1024), don't stop at a static banner. Send that exact image into our <a href="/free-video-generation" class="text-amber-700 font-bold underline">free AI video generator</a> to add subtle camera motion and export a watermark-free MP4 for your ad creative. If you sell apparel, try our dedicated <a href="/ai-clothing-photoshoot" class="text-amber-700 font-bold underline">AI Clothing Photoshoot</a> workspace to convert flat-lays into on-model lookbooks or <a href="/ai-clothing-photoshoot#ai-ghost-mannequin" class="text-amber-700 font-bold underline">3D ghost mannequins</a>.</p>
     `,
     faqs: [
       {
@@ -261,12 +261,12 @@ export const BLOG_POSTS: Record<string, BlogPost> = {
       "Amber 2.5 Flash (10 credits) delivers flagship photorealism and handles complex multi-element prompts."
     ],
     content: `
-      <p>Every project doesn't need the heaviest model on the very first draft. In <a href="/ai-studio" class="text-amber-700 font-bold underline">Amber AI Studio</a>, all users—including free accounts with <strong>30 sign-up credits</strong>—have full access to all three image models without feature paywalls.</p>
+      <p>Every project doesn't need the heaviest model on the very first draft. In <a href="/ai-studio" class="text-amber-700 font-bold underline">Amber AI Studio</a>, all users—including free accounts with <strong>50 sign-up credits</strong>—have full access to all three image models without feature paywalls.</p>
 
       <h3>Model-by-Model Breakdown</h3>
       <ul>
-        <li><strong>Amber 2.0 Flash (4 Credits / Image):</strong> Built for speed and photo editing. With 30 free credits you can generate up to 7 images (or up to 250 images/month on Amber Pro). Best when you are iterating on prompt angles or running quick layout mockups.</li>
-        <li><strong>Amber 2.1 Flash (6 Credits / Image):</strong> A strong middle ground when you want finer texture, cleaner typography/edges, and richer lighting detail. 30 free credits covers up to 5 generations.</li>
+        <li><strong>Amber 2.0 Flash (4 Credits / Image):</strong> Built for speed and photo editing. With 50 free credits you can generate up to 12 images (or up to 250 images/month on Amber Pro). Best when you are iterating on prompt angles or running quick layout mockups.</li>
+        <li><strong>Amber 2.1 Flash (6 Credits / Image):</strong> A strong middle ground when you want finer texture, cleaner typography/edges, and richer lighting detail. 50 free credits covers up to 8 generations.</li>
         <li><strong>Amber 2.5 Flash (10 Credits / Image):</strong> Our flagship image model for photorealism, reflections, glass/metal materials, and complex multi-subject scenes. Ideal for final hero visuals and keyframes you plan to animate into video.</li>
       </ul>
 
@@ -278,7 +278,7 @@ export const BLOG_POSTS: Record<string, BlogPost> = {
     faqs: [
       {
         q: "Are any image models locked behind a paid plan?",
-        a: "No. Amber 2.0 Flash, 2.1 Flash, and 2.5 Flash are all unlocked for free accounts—only your credit allowance differs between Free Starter (30 credits) and Amber Pro (1,000 monthly credits)."
+        a: "No. Amber 2.0 Flash, 2.1 Flash, and 2.5 Flash are all unlocked for free accounts—only your credit allowance differs between Free Starter (50 credits) and Amber Pro (1,000 monthly credits)."
       },
       {
         q: "Which Amber image model supports photo editing?",
@@ -322,7 +322,7 @@ export const BLOG_POSTS: Record<string, BlogPost> = {
     faqs: [
       {
         q: "Can I test AI B-roll before paying for a monthly subscription?",
-        a: "Yes. Every new account receives 30 free credits on sign up with no credit card required."
+        a: "Yes. Every new account receives 50 free credits on sign up with no credit card required."
       },
       {
         q: "Are AI-generated videos safe to use alongside filmed footage?",

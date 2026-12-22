@@ -40,6 +40,7 @@ class User(Base):
     
     is_active: Mapped[bool] = mapped_column(default=True)
     role: Mapped[UserRole] = mapped_column(SQLEnum(UserRole, native_enum=True), default=UserRole.USER)
+    source_brand: Mapped[str] = mapped_column(default="amberlydigital", server_default="amberlydigital", index=True)
 
     # Plan & Credits Billing
     plan: Mapped[str] = mapped_column(default="free", server_default="free", index=True)
@@ -53,6 +54,16 @@ class User(Base):
     
     created_at: Mapped[datetime] = mapped_column(default=get_utc_now, server_default=func.now())
     last_login_at: Mapped[datetime] = mapped_column(default=get_utc_now, server_default=func.now())
+
+    # Webapp engagement & acquisition analytics
+    total_time_seconds: Mapped[int] = mapped_column(default=0, server_default="0")
+    last_seen_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    acquisition_source: Mapped[str | None] = mapped_column(nullable=True)
+    acquisition_medium: Mapped[str | None] = mapped_column(nullable=True)
+    acquisition_campaign: Mapped[str | None] = mapped_column(nullable=True)
+    referrer_url: Mapped[str | None] = mapped_column(nullable=True)
+    landing_page: Mapped[str | None] = mapped_column(nullable=True)
+    last_page: Mapped[str | None] = mapped_column(nullable=True)
 
     # Relationships
     tasks: Mapped[list["Task"]] = relationship(back_populates="user", cascade="all, delete-orphan")

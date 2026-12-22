@@ -16,6 +16,9 @@
     -webkit-user-select: none;
     -webkit-user-drag: none;
   }
+  summary::-webkit-details-marker {
+    display: none;
+  }
 }
 
 /* Custom crisp geometric patterns */
@@ -143,6 +146,19 @@
 .scroll-reveal.reveal-active {
   opacity: 1;
   transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .animate-subtle-pulse,
+  .animate-pulse,
+  .animate-ping {
+    animation: none !important;
+  }
 }
 
 /* Staggered delay helpers for dynamic grid list items */

@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { BLOG_POSTS } from '@/lib/blog-data';
-import { SERVICES, TOOLS } from '@/lib/seo-data';
+import { TOOLS } from '@/lib/seo-data';
 
 const BASE_URL = 'https://amberlydigital.com';
 
@@ -23,9 +23,9 @@ export const GET: APIRoute = async () => {
     lastmod: currentDate
   });
 
-  // 2. Free AI Generation Landing Pages (Priority 0.9)
+  // 2. Primary Ranking Pages: AI Clothing Photoshoot & AI Video Generation (Priority 0.9)
   urls.push({
-    loc: `${BASE_URL}/free-image-generation`,
+    loc: `${BASE_URL}/ai-clothing-photoshoot`,
     priority: 0.9,
     changefreq: 'weekly',
     lastmod: currentDate
@@ -37,25 +37,22 @@ export const GET: APIRoute = async () => {
     lastmod: currentDate
   });
 
-  // 3. Services Pages (Priority 0.8)
+  // 3. Pricing & Secondary Tools (Priority 0.8 / 0.7)
   urls.push({
-    loc: `${BASE_URL}/services`,
+    loc: `${BASE_URL}/pricing`,
     priority: 0.8,
     changefreq: 'weekly',
     lastmod: currentDate
   });
-  Object.entries(SERVICES).forEach(([service, info]) => {
-    if (info.path) return;
-    urls.push({
-      loc: `${BASE_URL}/services/${service}`,
-      priority: 0.8,
-      changefreq: 'weekly',
-      lastmod: currentDate
-    });
+  urls.push({
+    loc: `${BASE_URL}/free-image-generation`,
+    priority: 0.7,
+    changefreq: 'weekly',
+    lastmod: currentDate
   });
   urls.push({
-    loc: `${BASE_URL}/pricing`,
-    priority: 0.8,
+    loc: `${BASE_URL}/ai-voice-agent`,
+    priority: 0.7,
     changefreq: 'weekly',
     lastmod: currentDate
   });
