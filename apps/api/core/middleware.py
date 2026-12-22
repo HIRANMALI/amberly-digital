@@ -24,6 +24,7 @@ class StandardizeResponseASGIMiddleware:
             await self.app(scope, receive, send)
             return
 
+        method = (scope.get("method") or "GET").upper()
         response_status = 200
         response_headers = []
         is_json = False
@@ -34,14 +35,22 @@ class StandardizeResponseASGIMiddleware:
             if message["type"] == "http.response.start":
                 response_status = message["status"]
                 response_headers = message.get("headers", [])
-                
+
+                # HTTP/1.1 forbids response bodies on HEAD, 1xx, 204, and 304 responses
+                body_forbidden = (
+                    method == "HEAD"
+                    or response_status in (204, 304)
+                    or (100 <= response_status < 200)
+                )
+
                 # Check Content-Type header
-                for name, value in response_headers:
-                    if name.lower() == b"content-type" and b"application/json" in value:
-                        is_json = True
-                        break
-                
-                # If not application/json, pass it through directly
+                if not body_forbidden:
+                    for name, value in response_headers:
+                        if name.lower() == b"content-type" and b"application/json" in value:
+                            is_json = True
+                            break
+
+                # If not wrappable JSON, pass it through directly
                 if not is_json:
                     await send(message)
                     

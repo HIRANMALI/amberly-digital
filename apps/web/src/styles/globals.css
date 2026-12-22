@@ -16,6 +16,9 @@
     -webkit-user-select: none;
     -webkit-user-drag: none;
   }
+  summary::-webkit-details-marker {
+    display: none;
+  }
 }
 
 /* Custom crisp geometric patterns */

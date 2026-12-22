@@ -17,7 +17,11 @@ from db.database import get_db, AsyncSessionLocal
 from dependencies import get_current_user, require_admin
 from modules.users.models import User, UserRole
 from . import crud, schemas
-from core.moderation import validate_prompt_safety, upload_and_moderate_image
+from core.moderation import (
+    validate_prompt_safety,
+    validate_prompt_safety_async,
+    upload_and_moderate_image,
+)
 
 from core.config import get_api_key, get_working_dir, AVAILABLE_VOICES
 from core.brands import resolve_brand_from_request
@@ -873,13 +877,19 @@ async def create_image_task(
     db: AsyncSession = Depends(get_db)
 ):
     """Synchronously generate an image (t2i or i2i) with immediate cancel & refund support."""
-    validate_prompt_safety(prompt, "Prompt")
     effective_size = resolution or size
     uploaded_refs: List[UploadFile] = [
         f for f in (reference_images or []) if f is not None and bool(f.filename)
     ]
     if reference_image is not None and reference_image.filename:
         uploaded_refs.append(reference_image)
+
+    await validate_prompt_safety_async(
+        prompt,
+        "Prompt",
+        has_reference_image=len(uploaded_refs) > 0,
+        context="image",
+    )
 
     return await _run_image_generation_task(
         request=request,
@@ -917,8 +927,15 @@ async def create_clothing_photoshoot_task(
     db: AsyncSession = Depends(get_db),
 ):
     """Generate commercial garment photography (On-Model, Ghost Mannequin, or Backdrop Swap)."""
+    normalized_cat = model_category.strip().lower()
     if custom_notes and custom_notes.strip():
-        validate_prompt_safety(custom_notes, "Styling Notes")
+        await validate_prompt_safety_async(
+            custom_notes,
+            "Styling Notes",
+            has_reference_image=True,
+            context="clothing_photoshoot",
+            is_minor_category=normalized_cat.startswith("kids"),
+        )
 
     normalized_wf = workflow.strip().lower()
     if normalized_wf not in SUPPORTED_WORKFLOWS:
@@ -1017,8 +1034,17 @@ async def create_simple_task(
     db: AsyncSession = Depends(get_db)
 ):
     """Create simple video task (Type 1)."""
-    # Validate prompt for NSFW / prohibited content
-    validate_prompt_safety(prompt, "Prompt")
+    # Validate prompt for NSFW / prohibited content (Layer 1 rules + Layer 2 semantic check)
+    has_ref_media = bool(
+        (reference_image is not None and reference_image.filename)
+        or (end_frame_image is not None and end_frame_image.filename)
+    )
+    await validate_prompt_safety_async(
+        prompt,
+        "Prompt",
+        has_reference_image=has_ref_media,
+        context="video",
+    )
     validate_prompt_safety(negative_prompt, "Negative prompt")
 
     if resolution and "x" in resolution:
@@ -1235,9 +1261,17 @@ async def create_creative_task(
     db: AsyncSession = Depends(get_db)
 ):
     """Create creative long video task (Type 2)."""
-    # Validate prompts for NSFW / prohibited content
-    validate_prompt_safety(idea, "Idea / Prompt")
+    # Validate all prompt-bearing fields for NSFW / prohibited content
+    has_ref_media = bool(reference_image is not None and reference_image.filename)
+    combined_creative = f"{idea.strip()}\nStyle: {style.strip()}" if style and style.strip() else idea
+    await validate_prompt_safety_async(
+        combined_creative,
+        "Idea / Style",
+        has_reference_image=has_ref_media,
+        context="creative_video",
+    )
     validate_prompt_safety(user_requirement, "User Requirements")
+    validate_prompt_safety(creative_name, "Project Title")
 
     api_key = get_api_key()
     if not api_key:
@@ -1359,15 +1393,20 @@ async def create_manuscript_task(
     db: AsyncSession = Depends(get_db)
 ):
     """Create manuscript long video task (Type 3)."""
-    # Validate manuscript title / prompt for NSFW / prohibited content
+    if not manuscript_text.strip():
+        raise HTTPException(status_code=400, detail="Manuscript content cannot be empty")
+
+    # Validate manuscript script and title for NSFW / prohibited content
+    await validate_prompt_safety_async(
+        manuscript_text,
+        "Manuscript Script",
+        context="manuscript_video",
+    )
     validate_prompt_safety(creative_name, "Title / Prompt")
 
     api_key = get_api_key()
     if not api_key:
         raise HTTPException(status_code=400, detail="Please configure API Key first")
-
-    if not manuscript_text.strip():
-        raise HTTPException(status_code=400, detail="Manuscript content cannot be empty")
 
     from modules.billing.pricing import resolve_video_spec
     from modules.billing.service import reserve_generation_quota

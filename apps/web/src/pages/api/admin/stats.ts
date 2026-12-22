@@ -19,10 +19,21 @@ export const GET: APIRoute = async (context) => {
     if (backendRes.ok) {
       const json = await backendRes.json();
       const payload = json.data || json;
-      return new Response(JSON.stringify(payload), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
+      const statsObj = payload.stats || payload;
+      return new Response(
+        JSON.stringify({
+          ...payload,
+          backendUrl,
+          stats: {
+            ...statsObj,
+            backendUrl,
+          },
+        }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }
+      );
     }
 
     // If backend endpoint is not implemented yet or returned an error, return a structured fallback response

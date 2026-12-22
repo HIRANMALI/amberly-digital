@@ -13,9 +13,9 @@ MODEL_CATEGORIES: dict[str, str] = {
 }
 
 FRAMING_DESCRIPTIONS: dict[str, str] = {
-    "full_body": "full-body e-commerce lookbook framing showing the complete outfit from head to toe",
-    "three_quarter": "three-quarter catalog framing from head to mid-thigh highlighting garment drape and fit",
-    "upper_body": "waist-up editorial catalog framing focusing closely on garment cut, neckline, and fabric texture",
+    "full_body": "full-body e-commerce lookbook framing showing the complete styled outfit from head to toe",
+    "three_quarter": "three-quarter catalog framing from head to mid-thigh highlighting the hero garment's drape alongside styled complementary bottom or top wear",
+    "upper_body": "waist-up editorial catalog framing focusing closely on garment cut, neckline, and fabric texture, with any visible waist or hip area cleanly dressed in complementary bottom or top wear",
 }
 
 POSE_DESCRIPTIONS: dict[str, str] = {
@@ -39,9 +39,20 @@ SCENE_DESCRIPTIONS: dict[str, str] = {
 }
 
 GARMENT_LOCK_RULES = (
-    "Strictly preserve the exact garment design, true fabric weave and texture, exact color tone, "
+    "Strictly preserve the exact uploaded garment design, true fabric weave and texture, exact color tone, "
     "all prints, typography, embroidery, logos, buttons, zippers, pocket placement, collar shape, and contrast stitching "
-    "from the reference garment image(s) without inventing or altering any garment details."
+    "from the reference garment image(s) without inventing or altering any details of the uploaded garment."
+)
+
+OUTFIT_COMPLETION_RULE = (
+    "Ensure the model is always completely and modestly clothed in a full lookbook outfit: "
+    "if the uploaded reference image(s) show only upperwear/top wear (such as a shirt, t-shirt, blouse, polo, hoodie, sweater, jacket, or top), "
+    "automatically dress the model in clean, well-fitted contrasting or matching bottom wear (tailored trousers, denim jeans, chinos, or a skirt in a complementary tone) so the lower body is always properly dressed; "
+    "if the uploaded reference image(s) show only bottom wear/lowerwear (such as jeans, trousers, pants, shorts, skirt, or joggers), "
+    "automatically dress the model in clean, well-fitted contrasting or matching upperwear (a crisp tee, shirt, blouse, or knit top in a complementary tone) so the upper body is always properly dressed; "
+    "if both upperwear and lowerwear are provided, dress the model in both; "
+    "and whenever full-body length or legs are visible, include clean, understated matching footwear. "
+    "Keep any added complementary pieces understated so the uploaded garment remains the focal point."
 )
 
 
@@ -138,8 +149,7 @@ def build_clothing_prompt(
         else "Dress the model naturally in the uploaded garment using both the front and back reference views "
         "(or complementary garment piece), ensuring accurate front/back detailing, realistic fit, and fabric drape."
         if has_secondary_garment
-        else "Dress the model naturally in the exact garment from the reference image, pairing any unshown lower/upper basics "
-        "with clean, understated neutral e-commerce essentials so the hero garment stands out."
+        else "Dress the model naturally in the exact garment from the reference image, ensuring realistic fit and fabric drape."
     )
 
     env_line = (
@@ -150,6 +160,7 @@ def build_clothing_prompt(
     parts = [
         f"Commercial fashion e-commerce photoshoot featuring {model_desc}, {pose_desc}.",
         garment_instruction,
+        OUTFIT_COMPLETION_RULE,
         GARMENT_LOCK_RULES,
         env_line,
         "Crisp commercial fashion photography, realistic skin and fabric micro-texture, balanced studio exposure.",

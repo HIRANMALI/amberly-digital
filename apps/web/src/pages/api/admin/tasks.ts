@@ -10,6 +10,8 @@ export const GET: APIRoute = async (context) => {
   const userId = searchParams.get("user_id") || "";
   const status = searchParams.get("status") || "";
   const taskType = searchParams.get("task_type") || "";
+  const dateRange = searchParams.get("date_range") || "";
+  const sortBy = searchParams.get("sort_by") || "";
   const search = searchParams.get("search") || "";
   const page = searchParams.get("page") || "1";
   const limit = searchParams.get("limit") || "50";
@@ -18,6 +20,8 @@ export const GET: APIRoute = async (context) => {
     ...(userId ? { user_id: userId } : {}),
     ...(status ? { status } : {}),
     ...(taskType ? { task_type: taskType } : {}),
+    ...(dateRange ? { date_range: dateRange } : {}),
+    ...(sortBy ? { sort_by: sortBy } : {}),
     ...(search ? { search } : {}),
     page,
     limit,

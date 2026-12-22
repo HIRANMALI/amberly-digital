@@ -50,6 +50,14 @@ async def ensure_billing_schema(engine: AsyncEngine) -> None:
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS billing_customer_id VARCHAR",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS billing_subscription_id VARCHAR",
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS source_brand VARCHAR DEFAULT 'amberlydigital' NOT NULL",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS total_time_seconds INTEGER DEFAULT 0 NOT NULL",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMP WITHOUT TIME ZONE",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS acquisition_source VARCHAR",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS acquisition_medium VARCHAR",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS acquisition_campaign VARCHAR",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS referrer_url VARCHAR",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS landing_page VARCHAR",
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_page VARCHAR",
         ]
         for stmt in user_alters:
             await conn.execute(text(stmt))

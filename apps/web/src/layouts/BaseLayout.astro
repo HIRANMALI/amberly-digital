@@ -135,46 +135,212 @@ const ringgApiKey = import.meta.env.PUBLIC_RINGG_API_KEY;
       };
     </script>
 
-    <!-- Warm up hosted backend (Render spin-up) and sync user session on load -->
+    <!-- Warm up hosted backend (Render spin-up) and sync user session once on load -->
     {(publicApiUrl || publicLocalApiUrl) && (
-      <script define:vars={{ publicApiUrl, publicLocalApiUrl }}>
-        document.addEventListener("DOMContentLoaded", () => {
-          const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-          const activeApiUrl = (isLocal && publicLocalApiUrl && publicLocalApiUrl !== 'undefined') ? publicLocalApiUrl : publicApiUrl;
+      <script is:inline define:vars={{ publicApiUrl, publicLocalApiUrl }}>
+        (function () {
+          var isLocal =
+            window.location.hostname === "localhost" ||
+            window.location.hostname === "127.0.0.1";
+          var activeApiUrl =
+            isLocal && publicLocalApiUrl && publicLocalApiUrl !== "undefined"
+              ? publicLocalApiUrl
+              : publicApiUrl && publicApiUrl !== "undefined"
+                ? publicApiUrl
+                : "";
 
-          if (activeApiUrl) {
-            // Asynchronously wake up the backend if sleeping
-            fetch(`${activeApiUrl}/health`).catch(() => {});
-
-            // Fetch fresh user profile to sync localStorage with backend session
-            fetch(`${activeApiUrl}/users/me`, { credentials: 'include' })
-              .then(res => {
-                if (res.ok) {
-                  return res.json();
-                } else if (res.status === 401) {
-                  localStorage.removeItem('user_profile');
-                  localStorage.removeItem('user_tasks');
-                }
-                return null;
-              })
-              .then(data => {
-                if (data) {
-                  const userPayload = data.data || data;
-                  const name = userPayload.name || userPayload.full_name || userPayload.user?.name || userPayload.user?.full_name || userPayload.email?.split('@')[0] || userPayload.user?.email?.split('@')[0] || 'User';
-                  const avatar = userPayload.avatar_url || userPayload.picture || userPayload.user?.avatar_url || userPayload.user?.picture || null;
-                  localStorage.setItem('user_profile', JSON.stringify({ name, avatar }));
-                  
-                  // Dispatch event so layout can react if status was changed
-                  window.dispatchEvent(new CustomEvent('authSynced', { detail: { name } }));
-                }
-              })
-              .catch(() => {
-                // If connection is refused, failed, or server is down, clear cached credentials to prevent bypasses
-                localStorage.removeItem('user_profile');
-                localStorage.removeItem('user_tasks');
-              });
+          if (!activeApiUrl) return;
+          if (!window.__amberlyAttributionCaptured) {
+            window.__amberlyAttributionCaptured = true;
+            try {
+              var existingAttr = localStorage.getItem("amberly_attribution");
+              if (!existingAttr) {
+                var sp = new URLSearchParams(window.location.search);
+                var rawRef = document.referrer || "";
+                var refHost = "";
+                try {
+                  if (rawRef) {
+                    var parsedRef = new URL(rawRef);
+                    if (parsedRef.origin !== window.location.origin) {
+                      refHost = rawRef;
+                    }
+                  }
+                } catch (e) {}
+                localStorage.setItem(
+                  "amberly_attribution",
+                  JSON.stringify({
+                    landing_page: window.location.pathname + window.location.search,
+                    referrer: refHost || "",
+                    utm_source: sp.get("utm_source") || "",
+                    utm_medium: sp.get("utm_medium") || "",
+                    utm_campaign: sp.get("utm_campaign") || "",
+                  })
+                );
+              }
+            } catch (e) {}
           }
-        });
+
+          if (!window.__amberlyTelemetryStarted && !window.location.pathname.startsWith("/admin")) {
+            window.__amberlyTelemetryStarted = true;
+            var activeStartMs = document.visibilityState === "visible" ? Date.now() : 0;
+            var accumulatedMs = 0;
+
+            var flushTelemetry = function () {
+              try {
+                if (!localStorage.getItem("user_profile")) return;
+                var nowMs = Date.now();
+                if (activeStartMs > 0) {
+                  accumulatedMs += Math.max(0, nowMs - activeStartMs);
+                  activeStartMs = document.visibilityState === "visible" ? nowMs : 0;
+                }
+                var secs = Math.min(300, Math.floor(accumulatedMs / 1000));
+                accumulatedMs = accumulatedMs % 1000;
+                var attr = {};
+                try {
+                  attr = JSON.parse(localStorage.getItem("amberly_attribution") || "{}") || {};
+                } catch (e) {}
+
+                fetch(activeApiUrl + "/users/me/telemetry", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  credentials: "include",
+                  keepalive: true,
+                  body: JSON.stringify({
+                    active_seconds: secs,
+                    current_path: window.location.pathname,
+                    landing_page: attr.landing_page || window.location.pathname,
+                    referrer: attr.referrer || "",
+                    utm_source: attr.utm_source || "",
+                    utm_medium: attr.utm_medium || "",
+                    utm_campaign: attr.utm_campaign || "",
+                  }),
+                }).catch(function () {});
+              } catch (e) {}
+            };
+
+            document.addEventListener("visibilitychange", function () {
+              if (document.visibilityState === "hidden") {
+                flushTelemetry();
+              } else {
+                activeStartMs = Date.now();
+              }
+            });
+            window.addEventListener("pagehide", flushTelemetry);
+            setInterval(function () {
+              if (document.visibilityState === "visible") {
+                flushTelemetry();
+              }
+            }, 30000);
+          }
+
+          if (window.__amberlySessionSyncPromise) return;
+
+          window.__amberlySessionSyncPromise = (async function () {
+            try {
+              // Wake backend asynchronously if sleeping
+              fetch(activeApiUrl + "/health").catch(function () {});
+
+              // Studio manages its own full session lifecycle
+              if (window.location.pathname.startsWith("/ai-studio")) {
+                return null;
+              }
+
+              var res = await fetch(activeApiUrl + "/users/me", {
+                credentials: "include",
+              });
+
+              if (
+                res.status === 401 &&
+                localStorage.getItem("user_profile") !== null
+              ) {
+                try {
+                  var refreshRes = await fetch(activeApiUrl + "/auth/refresh", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({}),
+                    credentials: "include",
+                  });
+                  if (refreshRes.ok) {
+                    res = await fetch(activeApiUrl + "/users/me", {
+                      credentials: "include",
+                    });
+                  }
+                } catch (e) {}
+              }
+
+              if (res.ok) {
+                var data = await res.json();
+                var userPayload = (data && data.data) || data || {};
+                var userObj = userPayload.user || {};
+                var name =
+                  userPayload.name ||
+                  userPayload.full_name ||
+                  userObj.name ||
+                  userObj.full_name ||
+                  (userPayload.email && userPayload.email.split("@")[0]) ||
+                  (userObj.email && userObj.email.split("@")[0]) ||
+                  "User";
+                var avatar =
+                  userPayload.avatar_url ||
+                  userPayload.picture ||
+                  userObj.avatar_url ||
+                  userObj.picture ||
+                  null;
+
+                localStorage.setItem(
+                  "user_profile",
+                  JSON.stringify({ name: name, avatar: avatar })
+                );
+
+                var quota = userPayload.quota;
+                if (quota) {
+                  localStorage.setItem("user_quota", JSON.stringify(quota));
+                }
+
+                var credits =
+                  quota && typeof quota.credits === "number"
+                    ? quota.credits
+                    : quota && typeof quota.total_credits === "number"
+                      ? quota.total_credits
+                      : 50;
+                var plan = (quota && quota.plan) || "free";
+
+                localStorage.setItem("ai_credits_display", credits + " Credits");
+                window.dispatchEvent(
+                  new CustomEvent("authSynced", { detail: { name: name } })
+                );
+                window.dispatchEvent(
+                  new CustomEvent("creditsUpdated", {
+                    detail: {
+                      totalCredits: credits,
+                      isAuthenticated: true,
+                      plan: plan,
+                    },
+                  })
+                );
+                return userPayload;
+              } else if (res.status === 401 || res.status === 403) {
+                localStorage.removeItem("user_profile");
+                localStorage.removeItem("user_quota");
+                localStorage.removeItem("user_tasks");
+                localStorage.removeItem("user_task_counts");
+                localStorage.removeItem("ai_credits_display");
+                window.dispatchEvent(
+                  new CustomEvent("creditsUpdated", {
+                    detail: {
+                      totalCredits: 50,
+                      isAuthenticated: false,
+                      plan: "free",
+                    },
+                  })
+                );
+              }
+            } catch (e) {
+              // Network/backend failure: do not keep stale cached profile if offline errors indicate auth cleared
+            }
+            return null;
+          })();
+        })();
       </script>
     )}
   </head>

@@ -12,11 +12,12 @@ export function getAdminAuth(context: APIContext): AdminAuthResult {
   const authHeader = request.headers.get("Authorization");
   const env = (locals as any).runtime?.env;
 
-  const adminSecret =
+  const rawSecret =
     env?.ADMIN_SECRET ||
     import.meta.env.ADMIN_SECRET ||
     (typeof process !== "undefined" ? process.env.ADMIN_SECRET : undefined) ||
     "";
+  const adminSecret = String(rawSecret).trim();
 
   const validSecrets = new Set([adminSecret].filter(Boolean));
 

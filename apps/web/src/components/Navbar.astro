@@ -3,122 +3,193 @@ import { AI_TOOLS } from "@/lib/seo-data";
 
 const publicApiUrl = import.meta.env.PUBLIC_API_URL || "";
 const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL || "";
+const currentPath = Astro.url.pathname;
 ---
 
-<div class="h-[77px] w-full relative shrink-0">
+<div class="h-[69px] sm:h-[73px] w-full relative shrink-0">
   <nav
     id="primary-navigation"
+    aria-label="Primary navigation"
     data-api-url={publicApiUrl}
     data-local-api-url={localApiUrl}
-    class="bg-white/95 backdrop-blur-xs border-b border-slate-200/80 fixed top-0 left-0 right-0 z-50 w-full"
+    class="bg-white/95 backdrop-blur-md border-b border-slate-200/80 fixed top-0 left-0 right-0 z-50 w-full"
   >
     <div
-      class="max-w-8xl mx-auto px-4 sm:px-6 lg:px-12 w-full flex items-center justify-between min-h-[76px] py-3 lg:py-0"
+      class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 w-full flex items-center justify-between min-h-[68px] sm:min-h-[72px]"
     >
-      <!-- Brand/Logo (Left on mobile & desktop, original font preserved) -->
+      <!-- Brand / Logo -->
       <div class="flex items-center justify-start min-w-0">
-        <a href="/" class="flex items-center gap-3 group whitespace-nowrap">
+        <a
+          href="/"
+          class="flex items-center gap-2 group whitespace-nowrap py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-lg"
+        >
           <span
-            class="text-2xl sm:text-[26px] lg:text-3xl font-black tracking-tighter uppercase font-display text-slate-950"
+            class="text-lg sm:text-2xl font-black tracking-tight uppercase font-display text-slate-950"
           >
             Amberly <span class="text-amber-600">Digital</span>
           </span>
         </a>
       </div>
 
-      <!-- Mobile Hamburger Menu Button (Right on mobile) -->
-      <button
-        id="mobile-menu-btn"
-        class="lg:hidden p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-colors cursor-pointer"
-        aria-label="Toggle navigation menu"
-      >
-        <svg
-          id="menu-icon"
-          class="w-5 h-5 text-slate-800"
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          ><line x1="4" x2="20" y1="12" y2="12"></line><line
-            x1="4"
-            x2="20"
-            y1="6"
-            y2="6"></line><line x1="4" x2="20" y1="18" y2="18"></line></svg
+      <!-- Mobile Actions: Compact Credits Indicator (sm+) + Accessible Hamburger -->
+      <div class="flex lg:hidden items-center gap-2.5">
+        <a
+          href="/pricing"
+          class="credits-pill hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-slate-200 bg-amber-50/70 text-slate-900 text-xs font-semibold whitespace-nowrap"
+          title="50 free credits on sign up"
         >
-        <svg
-          id="close-icon"
-          class="w-5 h-5 text-slate-800 hidden"
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          ><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg
-        >
-      </button>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            class="w-3.5 h-3.5 shrink-0"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="9.5" fill="#FACC15" stroke="#CA8A04" stroke-width="1.8"></circle>
+            <circle cx="12" cy="12" r="6.5" stroke="#A16207" stroke-width="1.2" stroke-opacity="0.45"></circle>
+            <path d="M14.3 9.3a3.3 3.3 0 1 0 0 5.4" stroke="#854D0E" stroke-width="2.1" stroke-linecap="round"></path>
+          </svg>
+          <span class="credits-display leading-none">50 Credits</span>
+        </a>
 
-      <!-- Desktop Links (Hidden on mobile/tablet) -->
-      <div class="hidden lg:flex items-center gap-7 h-[76px] relative">
+        <button
+          id="mobile-menu-btn"
+          type="button"
+          class="inline-flex items-center justify-center w-11 h-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-900 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+          aria-label="Toggle navigation menu"
+          aria-expanded="false"
+          aria-controls="mobile-drawer"
+        >
+          <svg
+            id="menu-icon"
+            class="w-5 h-5"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            ><line x1="4" x2="20" y1="12" y2="12"></line><line
+              x1="4"
+              x2="20"
+              y1="6"
+              y2="6"></line><line x1="4" x2="20" y1="18" y2="18"></line></svg
+          >
+          <svg
+            id="close-icon"
+            class="w-5 h-5 hidden"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            ><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg
+          >
+        </button>
+      </div>
+
+      <!-- Desktop Navigation (lg+) -->
+      <div class="hidden lg:flex items-center gap-6 h-[72px] relative">
+        <a
+          href="/"
+          class={`text-sm font-medium transition-colors py-2 ${
+            currentPath === "/"
+              ? "text-slate-950 font-semibold"
+              : "text-slate-600 hover:text-slate-950"
+          }`}
+        >
+          Home
+        </a>
+
         <a
           href="/ai-studio"
-          class="text-sm font-medium text-slate-600 hover:text-slate-950 transition-colors py-2"
+          class={`text-sm font-medium transition-colors py-2 ${
+            currentPath.startsWith("/ai-studio")
+              ? "text-slate-950 font-semibold"
+              : "text-slate-600 hover:text-slate-950"
+          }`}
         >
           AI Studio
         </a>
 
-        <!-- Tools Dropdown -->
-        <div class="h-full flex items-center relative group">
+        <!-- Tools Dropdown (Mouse + Touch + Keyboard accessible) -->
+        <div id="desktop-tools-wrapper" class="h-full flex items-center relative">
           <button
-            class="text-sm font-medium text-slate-600 hover:text-slate-950 transition-colors flex items-center gap-1.5 py-2 cursor-pointer"
+            id="desktop-tools-btn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="desktop-tools-menu"
+            aria-haspopup="true"
+            class="text-sm font-medium text-slate-600 hover:text-slate-950 transition-colors flex items-center gap-1.5 py-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-lg px-1"
           >
-            Tools
+            <span>Tools</span>
             <svg
-              class="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-950 transition-transform duration-200 group-hover:rotate-180"
+              id="desktop-tools-chevron"
+              class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"
               xmlns="http://www.w3.org/2000/svg"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
               stroke-width="2"
               stroke-linecap="round"
-              stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg
+              stroke-linejoin="round"
+              aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg
             >
           </button>
-          <!-- Minimalist Dropdown Panel -->
+
           <div
-            class="absolute top-[64px] left-1/2 -translate-x-1/2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 z-50 pointer-events-none group-hover:pointer-events-auto origin-top pt-2"
+            id="desktop-tools-menu"
+            role="menu"
+            aria-label="Amberly AI Tools"
+            class="hidden absolute top-[62px] left-1/2 -translate-x-1/2 z-50 pt-2"
           >
             <div
-              class="bg-white border border-slate-200 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.12)] rounded-2xl overflow-hidden pointer-events-auto w-[560px] p-3 grid grid-cols-2 gap-1.5"
+              class="bg-white border border-slate-200/90 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.14)] rounded-2xl overflow-hidden w-[540px] p-2.5 grid grid-cols-2 gap-1.5"
             >
               {
                 Object.entries(AI_TOOLS).map(([slug, t]) => {
-                  let iconSvg = `<svg class="w-4 h-4 text-neutral-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg>`;
+                  let iconSvg = `<svg class="w-4 h-4 text-slate-900" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg>`;
 
                   if (t.icon === "Shirt") {
-                    iconSvg = `<svg class="w-4 h-4 text-neutral-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>`;
+                    iconSvg = `<svg class="w-4 h-4 text-slate-900" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>`;
                   } else if (t.icon === "Phone") {
-                    iconSvg = `<svg class="w-4 h-4 text-neutral-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.56 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`;
+                    iconSvg = `<svg class="w-4 h-4 text-slate-900" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.56 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`;
                   } else if (t.icon === "Image") {
-                    iconSvg = `<svg class="w-4 h-4 text-neutral-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect><circle cx="9" cy="9" r="2"></circle><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"></path></svg>`;
+                    iconSvg = `<svg class="w-4 h-4 text-slate-900" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect><circle cx="9" cy="9" r="2"></circle><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"></path></svg>`;
                   } else if (t.icon === "Play") {
-                    iconSvg = `<svg class="w-4 h-4 text-neutral-950" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>`;
+                    iconSvg = `<svg class="w-4 h-4 text-slate-900" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>`;
                   }
+                  const isPrimaryTool =
+                    slug === "ai-clothing-photoshoot" || slug === "ai-video-gen";
                   return (
                     <a
                       href={t.path}
-                      class="p-3 hover:bg-slate-50 transition-colors flex items-start gap-3 group rounded-xl"
+                      role="menuitem"
+                      data-ga-event="nav_tool_click"
+                      data-ga-label={slug}
+                      class="p-3 hover:bg-[#FAF9F5] focus:bg-[#FAF9F5] focus:outline-none transition-colors flex items-start gap-3 group rounded-xl"
                     >
-                      <div class="w-8 h-8 rounded-lg bg-neutral-100 border border-neutral-200/80 flex items-center justify-center shrink-0 mt-0.5">
+                      <div
+                        class={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 ${
+                          isPrimaryTool
+                            ? "bg-amber-50 border-amber-200/80"
+                            : "bg-slate-50 border-slate-200/80"
+                        }`}
+                      >
                         <Fragment set:html={iconSvg} />
                       </div>
-                      <div class="flex flex-col gap-0.5">
-                        <span class="text-xs font-semibold text-slate-950 transition-colors">
-                          {t.title}
+                      <div class="flex flex-col gap-0.5 min-w-0">
+                        <span class="text-xs font-semibold text-slate-950 flex items-center gap-1.5">
+                          <span>{t.title}</span>
+                          {isPrimaryTool && (
+                            <span class="text-[10px] font-medium text-amber-700 bg-amber-100/70 px-1.5 py-0.5 rounded">
+                              Core
+                            </span>
+                          )}
                         </span>
                         <span class="text-[11px] text-slate-500 leading-snug">
                           {t.shortDesc}
@@ -134,14 +205,18 @@ const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL || "";
 
         <a
           href="/pricing"
-          class="text-sm font-medium text-slate-600 hover:text-slate-950 transition-colors py-2"
+          class={`text-sm font-medium transition-colors py-2 ${
+            currentPath.startsWith("/pricing")
+              ? "text-slate-950 font-semibold"
+              : "text-slate-600 hover:text-slate-950"
+          }`}
         >
           Pricing
         </a>
 
-        <!-- Minimalist AI Credits Pill -->
+        <!-- Live AI Credits Pill -->
         <div
-          class="credits-pill flex items-center gap-2 pl-3 pr-1.5 py-1 rounded-full border border-slate-200 bg-amber-50/60 text-slate-900 select-none ml-2 whitespace-nowrap"
+          class="credits-pill flex items-center gap-2 pl-3 pr-1.5 py-1 rounded-full border border-slate-200 bg-amber-50/70 text-slate-900 select-none ml-1 whitespace-nowrap"
           title="50 free credits on sign up — click + for plans"
         >
           <svg
@@ -161,7 +236,7 @@ const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL || "";
           </span>
           <a
             href="/pricing"
-            class="w-6 h-6 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white flex items-center justify-center transition-colors shrink-0"
+            class="w-6 h-6 rounded-full bg-slate-950 hover:bg-slate-800 text-white flex items-center justify-center transition-colors shrink-0"
             title="Get more credits"
             aria-label="Get more credits"
           >
@@ -174,6 +249,7 @@ const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL || "";
               stroke-width="2.5"
               stroke-linecap="round"
               stroke-linejoin="round"
+              aria-hidden="true"
               ><path d="M5 12h14"></path><path d="M12 5v14"></path></svg
             >
           </a>
@@ -181,7 +257,9 @@ const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL || "";
 
         <a
           href="/ai-studio?mode=clothing"
-          class="bg-neutral-950 hover:bg-neutral-800 text-white px-5 py-2.5 font-semibold text-xs sm:text-sm rounded-xl transition-colors whitespace-nowrap flex items-center gap-2"
+          data-ga-event="nav_cta_click"
+          data-ga-label="navbar_primary_cta"
+          class="bg-slate-950 hover:bg-slate-800 text-white px-5 py-2.5 font-semibold text-xs sm:text-sm rounded-full transition-colors whitespace-nowrap inline-flex items-center gap-2"
         >
           <span class="nav-cta-label">Get Started</span>
           <svg
@@ -193,6 +271,7 @@ const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL || "";
             stroke-width="2"
             stroke-linecap="round"
             stroke-linejoin="round"
+            aria-hidden="true"
             ><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg
           >
         </a>
@@ -201,35 +280,46 @@ const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL || "";
   </nav>
 </div>
 
-<!-- Minimalist Mobile Drawer -->
+<!-- Accessible Mobile Drawer -->
 <div
   id="mobile-drawer"
-  class="hidden lg:hidden fixed inset-x-0 top-[77px] bg-white border-b border-slate-200 z-40 p-6 flex flex-col gap-5 shadow-lg max-h-[calc(100vh-77px)] overflow-y-auto"
+  aria-label="Mobile navigation"
+  class="hidden lg:hidden fixed inset-x-0 top-[69px] sm:top-[73px] bg-white border-b border-slate-200 z-40 px-5 py-6 flex flex-col gap-5 shadow-xl max-h-[calc(100dvh-69px)] overflow-y-auto"
 >
-  <div class="flex flex-col gap-1">
+  <div class="flex flex-col divide-y divide-slate-100">
+    <a
+      href="/"
+      class="mobile-menu-link text-sm font-medium text-slate-900 hover:text-amber-700 transition-colors py-3 min-h-[44px] flex items-center"
+    >
+      Home
+    </a>
     <a
       href="/ai-studio"
-      class="mobile-menu-link text-sm font-medium text-slate-800 hover:text-slate-950 transition-colors py-2.5 border-b border-slate-100"
+      class="mobile-menu-link text-sm font-medium text-slate-900 hover:text-amber-700 transition-colors py-3 min-h-[44px] flex items-center"
     >
       AI Studio
     </a>
     <a
       href="/ai-studio?view=history"
-      class="mobile-menu-link text-sm font-medium text-slate-800 hover:text-slate-950 transition-colors py-2.5 border-b border-slate-100"
+      class="mobile-menu-link text-sm font-medium text-slate-900 hover:text-amber-700 transition-colors py-3 min-h-[44px] flex items-center"
     >
       Task History
     </a>
     <a
       href="/pricing"
-      class="mobile-menu-link text-sm font-medium text-slate-800 hover:text-slate-950 transition-colors py-2.5 border-b border-slate-100"
+      class="mobile-menu-link text-sm font-medium text-slate-900 hover:text-amber-700 transition-colors py-3 min-h-[44px] flex items-center"
     >
       Pricing
     </a>
-    <!-- Mobile Tools Collapse -->
+
+    <!-- Mobile Tools Accordion -->
     <div class="flex flex-col">
       <button
         id="mobile-tools-btn"
-        class="text-sm font-medium text-slate-800 hover:text-slate-950 transition-colors py-2.5 border-b border-slate-100 flex items-center justify-between cursor-pointer"
+        type="button"
+        aria-expanded="false"
+        aria-controls="mobile-tools-content"
+        class="text-sm font-medium text-slate-900 hover:text-amber-700 transition-colors py-3 min-h-[44px] flex items-center justify-between cursor-pointer w-full text-left"
       >
         <span>Tools</span>
         <svg
@@ -241,20 +331,24 @@ const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL || "";
           stroke="currentColor"
           stroke-width="2"
           stroke-linecap="round"
-          stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg
+          stroke-linejoin="round"
+          aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg
         >
       </button>
       <div
         id="mobile-tools-content"
-        class="hidden pl-3 py-2 flex flex-col gap-1 border-l border-slate-200 mt-1"
+        class="hidden pl-3 pb-3 flex flex-col gap-1 border-l-2 border-amber-400/60 ml-1 mb-2"
       >
         {
-          Object.entries(AI_TOOLS).map(([, t]) => (
+          Object.entries(AI_TOOLS).map(([slug, t]) => (
             <a
               href={t.path}
-              class="mobile-menu-link text-xs font-medium py-1.5 text-slate-600 hover:text-slate-950 transition-colors"
+              data-ga-event="nav_tool_click"
+              data-ga-label={`mobile_${slug}`}
+              class="mobile-menu-link text-xs font-medium py-2 min-h-[40px] flex flex-col justify-center text-slate-700 hover:text-slate-950 transition-colors"
             >
-              {t.title}
+              <span class="font-semibold text-slate-900">{t.title}</span>
+              <span class="text-[11px] text-slate-500">{t.shortDesc}</span>
             </a>
           ))
         }
@@ -262,7 +356,7 @@ const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL || "";
     </div>
   </div>
 
-  <!-- Mobile AI Credits Display with + Pricing shortcut -->
+  <!-- Mobile Credits Pill -->
   <div
     class="credits-pill flex items-center justify-between gap-2.5 pl-4 pr-2 py-2 rounded-full bg-amber-50/70 border border-slate-200"
   >
@@ -283,7 +377,7 @@ const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL || "";
     </div>
     <a
       href="/pricing"
-      class="mobile-menu-link w-7 h-7 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white flex items-center justify-center transition-colors shrink-0"
+      class="mobile-menu-link w-8 h-8 rounded-full bg-slate-950 hover:bg-slate-800 text-white flex items-center justify-center transition-colors shrink-0"
       title="Get more credits"
       aria-label="Get more credits"
     >
@@ -296,6 +390,7 @@ const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL || "";
         stroke-width="2.5"
         stroke-linecap="round"
         stroke-linejoin="round"
+        aria-hidden="true"
         ><path d="M5 12h14"></path><path d="M12 5v14"></path></svg
       >
     </a>
@@ -303,7 +398,9 @@ const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL || "";
 
   <a
     href="/ai-studio?mode=clothing"
-    class="mobile-menu-link w-full bg-neutral-950 hover:bg-neutral-800 text-white px-6 py-3.5 font-semibold text-sm rounded-xl transition-colors flex items-center justify-center gap-2"
+    data-ga-event="nav_cta_click"
+    data-ga-label="mobile_navbar_cta"
+    class="mobile-menu-link w-full bg-slate-950 hover:bg-slate-800 text-white px-6 py-3.5 font-semibold text-sm rounded-full transition-colors flex items-center justify-center gap-2 min-h-[48px]"
   >
     <span class="nav-cta-label">Get Started</span>
     <svg
@@ -315,12 +412,13 @@ const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL || "";
       stroke-width="2"
       stroke-linecap="round"
       stroke-linejoin="round"
+      aria-hidden="true"
       ><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg
     >
   </a>
 </div>
 
-<!-- Inline script to restore auth label & credits from cache synchronously and prevent any paint flicker -->
+<!-- Inline script to restore auth label & credits from cache synchronously and prevent paint flicker -->
 <script is:inline>
   (function () {
     try {
@@ -361,45 +459,83 @@ const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL || "";
   const drawer = document.getElementById("mobile-drawer");
   const menuIcon = document.getElementById("menu-icon");
   const closeIcon = document.getElementById("close-icon");
-  if (btn && drawer && menuIcon && closeIcon) {
+
+  function setMobileDrawer(open: boolean) {
+    if (!btn || !drawer || !menuIcon || !closeIcon) return;
+    drawer.classList.toggle("hidden", !open);
+    menuIcon.classList.toggle("hidden", open);
+    closeIcon.classList.toggle("hidden", !open);
+    btn.setAttribute("aria-expanded", String(open));
+  }
+
+  if (btn && drawer) {
     btn.addEventListener("click", () => {
       const isOpen = !drawer.classList.contains("hidden");
-      if (isOpen) {
-        drawer.classList.add("hidden");
-        menuIcon.classList.remove("hidden");
-        closeIcon.classList.add("hidden");
-      } else {
-        drawer.classList.remove("hidden");
-        menuIcon.classList.add("hidden");
-        closeIcon.classList.remove("hidden");
-      }
+      setMobileDrawer(!isOpen);
     });
   }
 
-  // Close mobile menu on clicking any drawer link
   document.querySelectorAll(".mobile-menu-link").forEach((link) => {
-    link.addEventListener("click", () => {
-      if (drawer && menuIcon && closeIcon) {
-        drawer.classList.add("hidden");
-        menuIcon.classList.remove("hidden");
-        closeIcon.classList.add("hidden");
-      }
-    });
+    link.addEventListener("click", () => setMobileDrawer(false));
   });
 
-  // Tools accordion in mobile drawer
+  // Mobile Tools accordion
   const toolsBtn = document.getElementById("mobile-tools-btn");
   const toolsContent = document.getElementById("mobile-tools-content");
   const toolsChevron = document.getElementById("mobile-tools-chevron");
   if (toolsBtn && toolsContent && toolsChevron) {
     toolsBtn.addEventListener("click", () => {
       const isHidden = toolsContent.classList.contains("hidden");
-      if (isHidden) {
-        toolsContent.classList.remove("hidden");
-        toolsChevron.classList.add("rotate-180");
-      } else {
-        toolsContent.classList.add("hidden");
-        toolsChevron.classList.remove("rotate-180");
+      toolsContent.classList.toggle("hidden", !isHidden);
+      toolsChevron.classList.toggle("rotate-180", isHidden);
+      toolsBtn.setAttribute("aria-expanded", String(isHidden));
+    });
+  }
+
+  // Desktop Tools dropdown (click, keyboard, and hover-friendly)
+  const desktopWrapper = document.getElementById("desktop-tools-wrapper");
+  const desktopToolsBtn = document.getElementById("desktop-tools-btn");
+  const desktopToolsMenu = document.getElementById("desktop-tools-menu");
+  const desktopToolsChevron = document.getElementById("desktop-tools-chevron");
+  let hoverTimeout: number | undefined;
+
+  function setDesktopToolsOpen(open: boolean) {
+    if (!desktopToolsBtn || !desktopToolsMenu || !desktopToolsChevron) return;
+    desktopToolsMenu.classList.toggle("hidden", !open);
+    desktopToolsChevron.classList.toggle("rotate-180", open);
+    desktopToolsBtn.setAttribute("aria-expanded", String(open));
+  }
+
+  if (desktopWrapper && desktopToolsBtn && desktopToolsMenu) {
+    desktopToolsBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const isOpen = !desktopToolsMenu.classList.contains("hidden");
+      setDesktopToolsOpen(!isOpen);
+    });
+
+    desktopWrapper.addEventListener("mouseenter", () => {
+      if (window.matchMedia("(hover: hover)").matches) {
+        window.clearTimeout(hoverTimeout);
+        setDesktopToolsOpen(true);
+      }
+    });
+
+    desktopWrapper.addEventListener("mouseleave", () => {
+      if (window.matchMedia("(hover: hover)").matches) {
+        hoverTimeout = window.setTimeout(() => setDesktopToolsOpen(false), 120);
+      }
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!desktopWrapper.contains(e.target as Node)) {
+        setDesktopToolsOpen(false);
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        setDesktopToolsOpen(false);
+        setMobileDrawer(false);
       }
     });
   }
@@ -428,7 +564,7 @@ const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL || "";
     });
   }
 
-  // Load cached auth & credits immediately on initial load to prevent flicker
+  // Load cached auth & credits immediately
   try {
     const hasCachedProfile = localStorage.getItem("user_profile") !== null;
     const rawCachedQuota = localStorage.getItem("user_quota");
@@ -452,7 +588,7 @@ const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL || "";
     }
   } catch {}
 
-  // Listen to studio credit & auth updates (from AITool)
+  // Listen to studio & BaseLayout credit/auth updates
   window.addEventListener("creditsUpdated", ((e: CustomEvent) => {
     const d = e.detail;
     if (!d) return;
@@ -467,9 +603,12 @@ const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL || "";
     applyAuthAndCreditsUi(isAuthenticated, credits, plan);
   }) as EventListener);
 
-  // Sync live session & actual credits on marketing/pricing pages (outside /ai-studio)
-  async function syncNavbarSession() {
+  // Fallback session sync ONLY if BaseLayout didn't already initiate one
+  async function syncNavbarSessionFallback() {
     if (window.location.pathname.startsWith("/ai-studio")) return;
+    if ((window as unknown as { __amberlySessionSyncPromise?: Promise<unknown> }).__amberlySessionSyncPromise) {
+      return;
+    }
 
     const navEl = document.getElementById("primary-navigation");
     const apiUrl = navEl?.dataset.apiUrl || "";
@@ -553,5 +692,5 @@ const localApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL || "";
     } catch {}
   }
 
-  syncNavbarSession();
+  syncNavbarSessionFallback();
 </script>

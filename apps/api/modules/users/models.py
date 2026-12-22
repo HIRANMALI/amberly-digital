@@ -55,6 +55,16 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(default=get_utc_now, server_default=func.now())
     last_login_at: Mapped[datetime] = mapped_column(default=get_utc_now, server_default=func.now())
 
+    # Webapp engagement & acquisition analytics
+    total_time_seconds: Mapped[int] = mapped_column(default=0, server_default="0")
+    last_seen_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    acquisition_source: Mapped[str | None] = mapped_column(nullable=True)
+    acquisition_medium: Mapped[str | None] = mapped_column(nullable=True)
+    acquisition_campaign: Mapped[str | None] = mapped_column(nullable=True)
+    referrer_url: Mapped[str | None] = mapped_column(nullable=True)
+    landing_page: Mapped[str | None] = mapped_column(nullable=True)
+    last_page: Mapped[str | None] = mapped_column(nullable=True)
+
     # Relationships
     tasks: Mapped[list["Task"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(back_populates="user", cascade="all, delete-orphan")

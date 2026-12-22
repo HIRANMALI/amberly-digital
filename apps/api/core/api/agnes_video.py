@@ -7,6 +7,7 @@ from typing import List, Optional
 
 import requests  # type: ignore
 
+from core.moderation import is_prompt_safe
 from utils.video import download_video
 
 logger = logging.getLogger(__name__)
@@ -309,6 +310,11 @@ class AgnesVideoAPI:
             if p:
                 resolved_refs.append(await self._resolve_image_ref(p))
         n_refs = len(resolved_refs)
+
+        safe, reason = is_prompt_safe(prompt, has_reference_image=n_refs > 0)
+        if not safe:
+            logger.warning(f"[Moderation] Rejected prompt in AgnesVideoAPI: {reason}")
+            raise ValueError("Your prompt violates our content moderation policy. Please adjust your prompt and try again.")
 
         payload: dict = {
             "model": self.model,

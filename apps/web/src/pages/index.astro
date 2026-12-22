@@ -1,19 +1,21 @@
 ---
-// PERF_OPT: Enabled static prerendering to drastically improve FCP and LCP. Remove if SSR is needed.
+// PERF_OPT: Static prerendering for instant FCP and LCP.
 export const prerender = true;
 
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import Navbar from "@/components/Navbar.astro";
 import { Footer } from "@/components/Footer";
+import { ClothingWorkflowShowcase } from "@/components/ClothingWorkflowShowcase";
+import { VideoShowcaseSection } from "@/components/VideoShowcaseSection";
 import { AreaPartnerBooking } from "@/components/AreaPartnerBooking";
 import { generateFAQSchema } from "@/lib/seo-data";
 
 const pageTitle =
-  "AI Photos & Video for Clothing Brands (50 Free Credits) | Amberly Digital";
+  "AI Clothing Photoshoot & Fashion Video Studio | Amberly Digital";
 const pageDescription =
-  "Turn flat-lays and hanger snaps into studio on-model lookbooks, 3D ghost mannequins, and watermark-free product videos. Built for clothing brands. Start free with 50 credits.";
+  "Turn simple garment photos into professional AI model shoots, 3D ghost mannequins, and watermark-free fashion videos. Start free with 50 credits on Google Sign-In.";
 
-const jsonLd = {
+const organizationSchema = {
   "@context": "https://schema.org",
   "@type": "Organization",
   name: "Amberly Digital",
@@ -37,607 +39,644 @@ const jsonLd = {
 
 const faqItems = [
   {
-    q: "How many free clothing shoots do I get to start?",
-    a: "Every new account receives 50 free credits on Google Sign-In (no card required)—4 credits per generated image (up to 12 images), or a 5-second watermark-free AI video.",
+    q: "What is Amberly Digital?",
+    a: "An AI studio for clothing photography, 3D ghost mannequins, product videos, image generation, and voice agents.",
   },
   {
-    q: "What garment photos can I upload?",
-    a: "Flat-lays, hanger photos, mannequin shots, or existing model photos all work. You can also attach a second photo for back views or matching pieces.",
+    q: "How does AI Clothing Photoshoot work?",
+    a: "Upload a garment photo, pick Model Shoot, 3D Ghost, or Backdrop Swap, set your options, and generate 1–4 variations in seconds.",
   },
   {
-    q: "Can I generate Male, Female, and Kids models?",
-    a: "Yes. Choose Female, Male, or Kids (Girl or Boy) models, select framing and pose, and pick clean studio or lifestyle backdrops in one click.",
+    q: "What clothing photos can I upload?",
+    a: "Flat-lays, hanger snaps, mannequin shots, or existing model photos (PNG, JPG, WebP)—plus an optional back view.",
   },
   {
-    q: "Do prints, logos, and fabric details stay accurate?",
-    a: "Yes. Our clothing workflow locks garment prints, embroidery, buttons, collar shapes, and colors across on-model shoots, 3D ghost mannequins, and backdrop swaps.",
+    q: "Which models and poses are supported?",
+    a: "Auto-cast Female, Male, or Kids (Girl/Boy) across 6 poses and 3 framings, or upload your own model reference.",
   },
   {
-    q: "How does AI Clothing Photoshoot work with the AI Video Generator?",
-    a: "Send any generated on-model photo straight to our AI Video Generator in one click to create watermark-free 720p, 1080p, or 2K MP4s for Reels, TikTok, and product pages.",
+    q: "Can I turn clothing images into videos?",
+    a: "Yes. Send any generated photo to Video Studio in one click for 5s, 8s, or 12s watermark-free MP4 clips (720p, 1080p, or 2K in 16:9, 9:16, or 1:1).",
   },
   {
-    q: "Can I get higher credit limits for bulk seasonal drops?",
-    a: "Yes. If you need volume beyond Amber Pro ($15/month for 1,000 credits), send your requirements in the form above and our team will reply within 12 hours.",
+    q: "How do credits work?",
+    a: "Clothing and image shots cost 4 credits on Amber 2.0 Flash (6 on 2.1, 10 on 2.5). Videos start at 20 credits (5s 720p) or 30 credits (8s 720p / 5s 1080p).",
+  },
+  {
+    q: "Is there a free trial?",
+    a: "Yes. Google Sign-In includes 50 free credits—enough for up to 12 clothing shots or a 5-second AI video.",
+  },
+  {
+    q: "Do I need a credit card to start?",
+    a: "No. Sign in with Google and use your 50 free credits with no card required.",
+  },
+  {
+    q: "Can I use generated content commercially?",
+    a: "Yes. You get full commercial rights for online stores, marketplaces, lookbooks, social media, and ads.",
+  },
+  {
+    q: "What other tools are included?",
+    a: "General AI Image Generation (Amber 2.0–2.5 Flash) and 24/7 AI Voice Agents for call handling and booking.",
   },
 ];
 
 const faqSchemaJson = generateFAQSchema(faqItems);
 
-const clothingWorkflows = [
+const howItWorksSteps = [
   {
-    tag: "Model Shoot",
-    title: "Flat-Lay to On-Model",
-    desc: "Turn hanger or table photos into realistic Female, Male, or Kids lookbooks.",
-    beforeImg: "/images/clothing/before-model-shoot.jpg",
-    afterImg: "/images/clothing/after-model-shoot.jpg",
-    beforeLabel: "Flat-Lay",
-    afterLabel: "On-Model",
-    href: "/ai-studio?mode=clothing&workflow=flat_lay_to_model",
-    learnHref: "/ai-clothing-photoshoot#flat-lay-to-model",
-    cta: "Try model shoot",
+    step: "01",
+    title: "Pick a workflow",
+    desc: "Choose Model Shoot, 3D Ghost, Backdrop Swap, or Video.",
+    img: "/images/clothing/workflow-model-shoot.jpg",
+    alt: "Model shoot workflow preview",
   },
   {
-    tag: "3D Shot",
-    title: "AI Ghost Mannequin",
-    desc: "Strip hangers and mannequins for crisp 3D hollow-neck e-commerce packshots.",
-    beforeImg: "/images/clothing/before-3d-shot.jpg",
-    afterImg: "/images/clothing/after-3d-shot.jpg",
-    beforeLabel: "Hanger",
-    afterLabel: "3D Shot",
-    href: "/ai-studio?mode=clothing&workflow=ghost_mannequin",
-    learnHref: "/ai-clothing-photoshoot#ai-ghost-mannequin",
-    cta: "Create 3D shot",
+    step: "02",
+    title: "Upload & style",
+    desc: "Drop a garment photo; choose model, pose, framing, and scene.",
+    img: "/images/clothing/workflow-3d-shot.jpg",
+    alt: "3D ghost mannequin workflow preview",
   },
   {
-    tag: "Backdrop Swap",
-    title: "Studio to Lifestyle",
-    desc: "Keep your model and garment untouched—only swap the background scene.",
-    beforeImg: "/images/clothing/before-backdrop-swap.jpg",
-    afterImg: "/images/clothing/after-backdrop-swap.jpg",
-    beforeLabel: "Studio",
-    afterLabel: "Outdoor",
-    href: "/ai-studio?mode=clothing&workflow=backdrop_cleanup",
-    learnHref: "/ai-clothing-photoshoot",
-    cta: "Swap backdrop",
+    step: "03",
+    title: "Generate & export",
+    desc: "Download 1:1, 3:4, or 9:16 shots—or animate into MP4.",
+    img: "/images/clothing/workflow-backdrop-swap.jpg",
+    alt: "Backdrop swap workflow preview",
   },
 ];
 
-const castingShowcase = [
-  { label: "Female", img: "/images/clothing/model-female.jpg" },
-  { label: "Male", img: "/images/clothing/model-male.jpg" },
-  { label: "Kids (Girl)", img: "/images/clothing/model-kid-girl.jpg" },
-  { label: "Kids (Boy)", img: "/images/clothing/model-kids.jpg" },
-  { label: "Walking", img: "/images/clothing/pose-walking.jpg" },
-  { label: "3/4 Angle", img: "/images/clothing/pose-three-quarter.jpg" },
+const platformBenefits = [
+  "Studio clothing shoots without physical bookings",
+  "Female, Male, Kids, or custom reference models",
+  "1–4 variations in 1:1, 3:4, or 9:16",
+  "Packshots, lookbooks, and ads in one workflow",
+  "1-click photo-to-video watermark-free MP4",
+  "50 free credits on Google Sign-In",
 ];
 ---
 
 <BaseLayout title={pageTitle} description={pageDescription}>
-  <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+  <script type="application/ld+json" set:html={JSON.stringify(organizationSchema)} />
   <script type="application/ld+json" set:html={JSON.stringify(faqSchemaJson)} />
+
   <Navbar />
 
-  <!-- MINIMAL TOP ANNOUNCEMENT BAR -->
-  <div class="bg-slate-950 text-white py-2.5 px-4 text-center text-xs font-medium tracking-wide flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-    <span class="text-slate-300">
-      50 free credits on sign-up — Turn flat-lays into studio shoots &amp; Reels.
-    </span>
-    <a
-      href="/ai-studio?mode=clothing"
-      data-ga-event="banner_cta_click"
-      data-ga-label="homepage_clothing_banner"
-      class="text-amber-400 hover:text-amber-300 font-semibold underline underline-offset-4 transition-colors"
+  <main class="bg-white text-slate-950">
+    <!-- MINIMALIST EDITORIAL HERO (Claid-Inspired Free-Style Flanking Visuals) -->
+    <header
+      class="bg-white border-b border-slate-200 overflow-hidden"
+      id="agency-hero"
     >
-      Launch Clothing Studio →
-    </a>
-  </div>
-
-  <!-- MINIMALIST EDITORIAL HERO (Claid-Inspired Free-Style Flanking Visuals) -->
-  <header
-    class="bg-white border-b border-slate-200 overflow-hidden"
-    id="agency-hero"
-  >
-    <div class="max-w-7xl mx-auto px-6 lg:px-10 py-14 sm:py-20 lg:py-24">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-6 items-center">
-        <!-- Left Free-Style Collage: Hanger Dress -> On-Model Lookbook -->
-        <div class="hidden lg:block lg:col-span-3 relative">
-          <div class="relative max-w-[260px] mx-auto">
-            <img
-              src="/images/clothing/demo-dress-after.jpg"
-              alt="Terracotta linen wrap dress generated on fashion model"
-              class="w-full aspect-[3/4] object-cover object-top rounded-2xl shadow-[0_24px_50px_-15px_rgba(15,23,42,0.18)]"
-            />
-            <!-- Floating Input Thumbnail -->
-            <div class="absolute -left-8 -bottom-6 w-24 bg-white p-1.5 rounded-xl border border-slate-200 shadow-lg">
+      <div class="max-w-7xl mx-auto px-6 lg:px-10 py-14 sm:py-20 lg:py-24">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-6 items-center">
+          <!-- Left Free-Style Collage: Hanger Dress -> On-Model Lookbook -->
+          <div class="hidden lg:block lg:col-span-3 relative">
+            <div class="relative max-w-[260px] mx-auto">
               <img
-                src="/images/clothing/demo-dress-before.jpg"
-                alt="Original dress on wooden hanger"
-                class="w-full aspect-[3/4] object-cover rounded-lg"
+                src="/images/clothing/demo-dress-after.jpg"
+                alt="Terracotta linen wrap dress generated on fashion model"
+                class="w-full aspect-[3/4] object-cover object-top rounded-2xl shadow-[0_24px_50px_-15px_rgba(15,23,42,0.18)]"
               />
-            </div>
-            <!-- Delicate Curved Arrow from Input to Model -->
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 90 60"
-              fill="none"
-              class="pointer-events-none absolute left-14 -bottom-5 w-20 h-14 z-10"
-            >
-              <path
-                d="M 4 38 C 28 52, 62 44, 78 12"
-                stroke="#0F172A"
-                stroke-width="1.6"
-                stroke-linecap="round"
-              />
-              <path
-                d="M 71 17 L 79 10 L 82 21"
-                stroke="#0F172A"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </div>
-        </div>
-
-        <!-- Center Clean Editorial Copy -->
-        <div class="lg:col-span-6 text-center px-2">
-          <h1 class="text-4xl sm:text-5xl xl:text-[3.5rem] font-bold font-display tracking-tight leading-[1.05] text-slate-950 mb-5">
-            AI photos &amp; video{" "}
-            <span class="font-normal text-slate-700">for your</span>{" "}
-            <span class="text-amber-600">clothing brand.</span>
-          </h1>
-
-          <p class="text-base sm:text-lg text-slate-500 leading-relaxed mb-8 max-w-xl mx-auto font-normal">
-            Turn flat-lays and hanger snaps into studio on-model lookbooks, 3D ghost mannequins, and watermark-free product videos in seconds.
-          </p>
-
-          <div class="flex flex-wrap items-center justify-center gap-3.5 mb-8">
-            <a
-              href="/ai-studio?mode=clothing"
-              data-ga-event="hero_primary_cta"
-              data-ga-label="start_clothing_photoshoot"
-              class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold py-3.5 px-7 text-sm rounded-xl transition-colors inline-flex items-center gap-2 shadow-sm"
-            >
-              <span>Start free photoshoot</span>
-              <span>→</span>
-            </a>
-
-            <a
-              href="/ai-studio?mode=t2v"
-              data-ga-event="hero_secondary_cta"
-              data-ga-label="open_video_generator"
-              class="bg-slate-950 hover:bg-slate-800 text-white font-semibold py-3.5 px-7 text-sm rounded-xl transition-colors inline-flex items-center gap-2"
-            >
-              <span>Try video generator</span>
-            </a>
-          </div>
-
-          <!-- Minimal Text Link Pair (Only the 2 Tools) -->
-          <div class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-slate-500 font-medium">
-            <a
-              href="/ai-clothing-photoshoot"
-              class="hover:text-slate-950 transition-colors inline-flex items-center gap-1.5"
-            >
-              <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-              <span>AI Clothing Photoshoot · 4 credits / shot</span>
-            </a>
-            <a
-              href="/free-video-generation"
-              class="hover:text-slate-950 transition-colors inline-flex items-center gap-1.5"
-            >
-              <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
-              <span>AI Video Generator · Watermark-free 2K</span>
-            </a>
-          </div>
-        </div>
-
-        <!-- Right Free-Style Collage: Flat-Lay -> Male Model Lookbook -->
-        <div class="lg:col-span-3 relative">
-          <div class="relative max-w-[260px] mx-auto">
-            <img
-              src="/images/clothing/after-model-shoot.jpg"
-              alt="Beige linen shirt styled on male fashion model"
-              class="w-full aspect-[3/4] object-cover object-top rounded-2xl shadow-[0_24px_50px_-15px_rgba(15,23,42,0.18)]"
-            />
-            <!-- Floating Input Thumbnail -->
-            <div class="absolute -right-5 sm:-right-8 -bottom-5 w-24 bg-white p-1.5 rounded-xl border border-slate-200 shadow-lg">
-              <img
-                src="/images/clothing/before-model-shoot.jpg"
-                alt="Original flat-lay shirt"
-                class="w-full aspect-[3/4] object-cover rounded-lg"
-              />
-            </div>
-            <!-- Delicate Curved Arrow from Input to Model -->
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 90 60"
-              fill="none"
-              class="pointer-events-none absolute right-14 -bottom-4 w-20 h-14 z-10"
-            >
-              <path
-                d="M 84 38 C 60 52, 26 44, 10 12"
-                stroke="#0F172A"
-                stroke-width="1.6"
-                stroke-linecap="round"
-              />
-              <path
-                d="M 17 17 L 9 10 L 6 21"
-                stroke="#0F172A"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </div>
-        </div>
-      </div>
-    </div>
-  </header>
-
-  <!-- THREE SHOOTS. ONE UPLOAD. -->
-  <section
-    class="py-24 bg-[#FAF9F5] border-b border-slate-200 scroll-reveal"
-    id="tools-section"
-  >
-    <div class="max-w-7xl mx-auto px-6 lg:px-10">
-      <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-14">
-        <div class="max-w-2xl">
-          <p class="text-xs font-medium uppercase tracking-widest text-amber-700 mb-2">
-            AI Clothing Photoshoot
-          </p>
-          <h2 class="text-3xl lg:text-5xl font-bold text-slate-950 tracking-tight font-display leading-tight">
-            Three shoots from one garment upload.
-          </h2>
-        </div>
-        <a
-          href="/ai-clothing-photoshoot"
-          class="text-sm font-semibold text-slate-950 hover:text-amber-700 transition-colors inline-flex items-center gap-1.5 self-start md:self-auto"
-        >
-          <span>Explore full showcase</span>
-          <span>→</span>
-        </a>
-      </div>
-
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {clothingWorkflows.map((wf) => (
-          <div class="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col justify-between gap-6 shadow-[0_8px_30px_rgba(15,23,42,0.04)] hover:shadow-[0_16px_40px_rgba(15,23,42,0.08)] transition-shadow">
-            <div class="space-y-5">
-              <div class="flex items-center justify-between text-xs">
-                <span class="font-semibold text-amber-700">{wf.tag}</span>
-                <span class="text-slate-400 font-mono">4 credits</span>
+              <!-- Floating Input Thumbnail -->
+              <div class="absolute -left-8 -bottom-6 w-24 bg-white p-1.5 rounded-xl border border-slate-200 shadow-lg">
+                <img
+                  src="/images/clothing/demo-dress-before.jpg"
+                  alt="Original dress on wooden hanger"
+                  class="w-full aspect-[3/4] object-cover rounded-lg"
+                />
               </div>
-
-              <!-- Clean Side-by-Side Input -> Output with Delicate Curved Arrow -->
-              <div class="relative grid grid-cols-2 gap-3 pt-4">
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 160 48"
-                  fill="none"
-                  class="pointer-events-none absolute left-[24%] -top-1 w-[52%] h-10 z-10"
-                >
-                  <path
-                    d="M 10 40 C 44 6, 116 6, 150 36"
-                    stroke="#0F172A"
-                    stroke-width="1.5"
-                    stroke-linecap="round"
-                  />
-                  <path
-                    d="M 141 36 L 151 37 L 148 27"
-                    stroke="#0F172A"
-                    stroke-width="1.5"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
-
-                <div class="rounded-xl overflow-hidden bg-slate-100 aspect-[4/5] relative">
-                  <img
-                    src={wf.beforeImg}
-                    alt={`${wf.title} input`}
-                    loading="lazy"
-                    class="w-full h-full object-cover object-top"
-                  />
-                  <span class="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-slate-950/75 text-white text-[10px] font-medium">
-                    {wf.beforeLabel}
-                  </span>
-                </div>
-                <div class="rounded-xl overflow-hidden bg-slate-100 aspect-[4/5] relative">
-                  <img
-                    src={wf.afterImg}
-                    alt={`${wf.title} output`}
-                    loading="lazy"
-                    class="w-full h-full object-cover object-top"
-                  />
-                  <span class="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-white/95 text-slate-950 text-[10px] font-semibold shadow-2xs">
-                    {wf.afterLabel}
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <h3 class="text-xl font-bold font-display text-slate-950 mb-1.5">
-                  {wf.title}
-                </h3>
-                <p class="text-sm text-slate-500 leading-relaxed">
-                  {wf.desc}
-                </p>
-              </div>
-            </div>
-
-            <div class="flex items-center justify-between pt-3 border-t border-slate-100">
-              <a
-                href={wf.href}
-                class="text-sm font-semibold text-slate-950 hover:text-amber-700 transition-colors inline-flex items-center gap-1.5"
+              <!-- Delicate Curved Arrow from Input to Model -->
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 90 60"
+                fill="none"
+                class="pointer-events-none absolute left-14 -bottom-5 w-20 h-14 z-10"
               >
-                <span>{wf.cta}</span>
+                <path
+                  d="M 4 38 C 28 52, 62 44, 78 12"
+                  stroke="#0F172A"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M 71 17 L 79 10 L 82 21"
+                  stroke="#0F172A"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
+          </div>
+
+          <!-- Center Clean Editorial Copy -->
+          <div class="lg:col-span-6 text-center px-2">
+            <h1 class="text-4xl sm:text-5xl xl:text-[3.5rem] font-bold font-display tracking-tight leading-[1.05] text-slate-950 mb-5">
+              AI photos &amp; video{" "}
+              <span class="font-normal text-slate-700">for your</span>{" "}
+              <span class="text-amber-600">clothing brand.</span>
+            </h1>
+
+            <p class="text-base sm:text-lg text-slate-500 leading-relaxed mb-8 max-w-xl mx-auto font-normal">
+              Turn flat-lays and hanger snaps into studio on-model lookbooks, 3D ghost mannequins, and watermark-free product videos in seconds.
+            </p>
+
+            <div class="flex flex-wrap items-center justify-center gap-3.5 mb-8">
+              <a
+                href="/ai-studio?mode=clothing"
+                data-ga-event="hero_primary_cta"
+                data-ga-label="start_clothing_photoshoot"
+                class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold py-3.5 px-7 text-sm rounded-xl transition-colors inline-flex items-center gap-2 shadow-sm"
+              >
+                <span>Start free photoshoot</span>
                 <span>→</span>
               </a>
+
               <a
-                href={wf.learnHref}
-                class="text-xs font-medium text-slate-400 hover:text-slate-700 transition-colors"
+                href="/ai-studio?mode=t2v"
+                data-ga-event="hero_secondary_cta"
+                data-ga-label="open_video_generator"
+                class="bg-slate-950 hover:bg-slate-800 text-white font-semibold py-3.5 px-7 text-sm rounded-xl transition-colors inline-flex items-center gap-2"
               >
-                Details
+                <span>Try video generator</span>
+              </a>
+            </div>
+
+            <!-- Minimal Text Link Pair (Only the 2 Tools) -->
+            <div class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-slate-500 font-medium">
+              <a
+                href="/ai-clothing-photoshoot"
+                class="hover:text-slate-950 transition-colors inline-flex items-center gap-1.5"
+              >
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                <span>AI Clothing Photoshoot · 4 credits / shot</span>
+              </a>
+              <a
+                href="/free-video-generation"
+                class="hover:text-slate-950 transition-colors inline-flex items-center gap-1.5"
+              >
+                <span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>
+                <span>AI Video Generator · Watermark-free 2K</span>
               </a>
             </div>
           </div>
-        ))}
-      </div>
 
-      <!-- Minimalist Casting & Poses Strip -->
-      <div class="mt-14 bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-          <div>
-            <p class="text-xs font-medium text-amber-700 mb-1">
-              Female · Male · Kids · 6 Studio Poses
-            </p>
-            <h3 class="text-xl sm:text-2xl font-bold font-display text-slate-950">
-              Cast models without booking talent
-            </h3>
+          <!-- Right Free-Style Collage: Flat-Lay -> Male Model Lookbook -->
+          <div class="lg:col-span-3 relative">
+            <div class="relative max-w-[260px] mx-auto">
+              <img
+                src="/images/clothing/after-model-shoot.jpg"
+                alt="Beige linen shirt styled on male fashion model"
+                class="w-full aspect-[3/4] object-cover object-top rounded-2xl shadow-[0_24px_50px_-15px_rgba(15,23,42,0.18)]"
+              />
+              <!-- Floating Input Thumbnail -->
+              <div class="absolute -right-5 sm:-right-8 -bottom-5 w-24 bg-white p-1.5 rounded-xl border border-slate-200 shadow-lg">
+                <img
+                  src="/images/clothing/before-model-shoot.jpg"
+                  alt="Original flat-lay shirt"
+                  class="w-full aspect-[3/4] object-cover rounded-lg"
+                />
+              </div>
+              <!-- Delicate Curved Arrow from Input to Model -->
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 90 60"
+                fill="none"
+                class="pointer-events-none absolute right-14 -bottom-4 w-20 h-14 z-10"
+              >
+                <path
+                  d="M 84 38 C 60 52, 26 44, 10 12"
+                  stroke="#0F172A"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M 17 17 L 9 10 L 6 21"
+                  stroke="#0F172A"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </div>
           </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ===================================================================
+         SECTION 2: AI CLOTHING PHOTOSHOOT (FLAGSHIP INTERACTIVE SHOWCASE)
+         =================================================================== -->
+    <section
+      id="tools-section"
+      class="py-16 sm:py-20 lg:py-24 bg-[#FAF9F5] border-b border-slate-200/80 scroll-reveal"
+    >
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10">
+        <div class="max-w-3xl mb-10 sm:mb-14 space-y-3">
+          <p class="text-xs font-mono uppercase tracking-widest text-amber-700 font-semibold">
+            AI Clothing Photoshoot
+          </p>
+          <h2 class="text-3xl sm:text-4xl lg:text-5xl font-bold font-display text-slate-950 tracking-tight leading-[1.08]">
+            Studio shoots from any garment.
+          </h2>
+          <p class="text-sm sm:text-base text-slate-600 leading-relaxed max-w-2xl">
+            Turn flat-lays, hangers, or model photos into catalog-ready visuals across three workflows.
+          </p>
+        </div>
+
+        <ClothingWorkflowShowcase client:visible />
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 3: AI VIDEO GENERATION (DARK EDITORIAL CONTRAST BAND)
+         =================================================================== -->
+    <section
+      id="video-generator"
+      class="py-16 sm:py-20 lg:py-24 bg-[#090D16] text-white border-b border-slate-800 scroll-reveal"
+    >
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10">
+        <VideoShowcaseSection client:visible />
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 4: ONE PLATFORM, MULTIPLE CREATIVE TOOLS (SECONDARY)
+         =================================================================== -->
+    <section
+      id="more-tools"
+      class="py-14 sm:py-16 lg:py-20 bg-white border-b border-slate-200/80 scroll-reveal"
+    >
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          <div class="lg:col-span-4 space-y-2.5">
+            <p class="text-xs font-mono uppercase tracking-widest text-slate-500 font-semibold">
+              More Tools
+            </p>
+            <h2 class="text-2xl sm:text-3xl font-bold font-display text-slate-950 tracking-tight">
+              More inside Amberly Digital.
+            </h2>
+            <p class="text-sm text-slate-500 leading-relaxed">
+              Campaign visuals and 24/7 phone automation in one studio.
+            </p>
+          </div>
+
+          <div class="lg:col-span-8 divide-y divide-slate-200 border-y border-slate-200">
+            <!-- Secondary Row 1: AI Image Generation -->
+            <a
+              href="/free-image-generation"
+              data-ga-event="secondary_tool_click"
+              data-ga-label="ai_image_generation"
+              class="group py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#FAF9F5]/70 px-3 sm:px-4 -mx-3 sm:-mx-4 rounded-xl transition-colors"
+            >
+              <div class="space-y-1 max-w-xl">
+                <div class="flex items-center gap-2.5">
+                  <h3 class="text-lg sm:text-xl font-bold font-display text-slate-950 group-hover:text-amber-700 transition-colors">
+                    AI Image Generation
+                  </h3>
+                  <span class="text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                    Amber 2.0 – 2.5
+                  </span>
+                </div>
+                <p class="text-sm text-slate-600 leading-relaxed">
+                  Text-to-image and photo editing with full commercial rights.
+                </p>
+              </div>
+              <span class="text-sm font-semibold text-slate-950 group-hover:text-amber-700 inline-flex items-center gap-1.5 shrink-0">
+                <span>Explore</span>
+                <span class="transition-transform group-hover:translate-x-0.5" aria-hidden="true">→</span>
+              </span>
+            </a>
+
+            <!-- Secondary Row 2: AI Voice Agent -->
+            <a
+              href="/ai-voice-agent"
+              data-ga-event="secondary_tool_click"
+              data-ga-label="ai_voice_agent"
+              class="group py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#FAF9F5]/70 px-3 sm:px-4 -mx-3 sm:-mx-4 rounded-xl transition-colors"
+            >
+              <div class="space-y-1 max-w-xl">
+                <div class="flex items-center gap-2.5">
+                  <h3 class="text-lg sm:text-xl font-bold font-display text-slate-950 group-hover:text-amber-700 transition-colors">
+                    AI Voice Agent
+                  </h3>
+                  <span class="text-[11px] font-mono text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                    24/7 Voice AI
+                  </span>
+                </div>
+                <p class="text-sm text-slate-600 leading-relaxed">
+                  24/7 voice assistants that answer calls, qualify leads, and book appointments.
+                </p>
+              </div>
+              <span class="text-sm font-semibold text-slate-950 group-hover:text-amber-700 inline-flex items-center gap-1.5 shrink-0">
+                <span>Explore</span>
+                <span class="transition-transform group-hover:translate-x-0.5" aria-hidden="true">→</span>
+              </span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 5 & 6: HOW IT WORKS + WHY USE AMBERLY DIGITAL
+         =================================================================== -->
+    <section
+      id="how-it-works"
+      class="py-16 sm:py-20 lg:py-24 bg-[#FAF9F5] border-b border-slate-200/80 scroll-reveal"
+    >
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 space-y-14 sm:space-y-16">
+        <!-- How It Works -->
+        <div>
+          <div class="max-w-2xl mb-10 space-y-2">
+            <p class="text-xs font-mono uppercase tracking-widest text-amber-700 font-semibold">
+              How It Works
+            </p>
+            <h2 class="text-3xl sm:text-4xl font-bold font-display text-slate-950 tracking-tight">
+              Store-ready media in three steps.
+            </h2>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
+            {howItWorksSteps.map((item) => (
+              <div class="bg-white border border-slate-200/90 rounded-2xl overflow-hidden flex flex-col">
+                <div class="aspect-[16/10] bg-slate-100 overflow-hidden border-b border-slate-100">
+                  <img
+                    src={item.img}
+                    alt={item.alt}
+                    loading="lazy"
+                    class="w-full h-full object-cover"
+                  />
+                </div>
+                <div class="p-6 space-y-2 flex-1">
+                  <span class="text-xs font-mono font-semibold text-amber-700 block">
+                    Step {item.step}
+                  </span>
+                  <h3 class="text-lg font-bold font-display text-slate-950">
+                    {item.title}
+                  </h3>
+                  <p class="text-sm text-slate-600 leading-relaxed">
+                    {item.desc}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <!-- Why Use Amberly Digital -->
+        <div class="pt-12 border-t border-slate-200 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          <div class="lg:col-span-5 space-y-3">
+            <p class="text-xs font-mono uppercase tracking-widest text-amber-700 font-semibold">
+              Why Amberly
+            </p>
+            <h2 class="text-2xl sm:text-3xl font-bold font-display text-slate-950 tracking-tight leading-snug">
+              Built for teams that ship daily.
+            </h2>
+            <p class="text-sm sm:text-base text-slate-600 leading-relaxed">
+              Catalog speed without studio booking delays.
+            </p>
+          </div>
+
+          <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4">
+            {platformBenefits.map((point) => (
+              <div class="flex items-start gap-3 py-1">
+                <span
+                  class="w-1.5 h-1.5 rounded-full bg-amber-500 mt-2 shrink-0"
+                  aria-hidden="true"
+                />
+                <p class="text-sm text-slate-700 leading-relaxed">{point}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 7: PRICING & FREE TRIAL
+         =================================================================== -->
+    <section
+      id="pricing-preview"
+      class="py-16 sm:py-20 lg:py-24 bg-white border-b border-slate-200/80 scroll-reveal"
+    >
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10 sm:mb-12">
+          <div class="max-w-2xl space-y-2">
+            <p class="text-xs font-mono uppercase tracking-widest text-amber-700 font-semibold">
+              Pricing
+            </p>
+            <h2 class="text-3xl sm:text-4xl font-bold font-display text-slate-950 tracking-tight">
+              Start free with 50 credits.
+            </h2>
+            <p class="text-sm sm:text-base text-slate-600">
+              No card required to start.
+            </p>
+          </div>
+
           <a
-            href="/ai-studio?mode=clothing"
-            class="bg-slate-950 hover:bg-slate-800 text-white font-semibold py-2.5 px-5 text-xs rounded-xl transition-colors self-start md:self-auto"
+            href="/pricing"
+            data-ga-event="pricing_cta_click"
+            data-ga-label="homepage_explore_pricing"
+            class="border border-slate-300 hover:border-slate-950 bg-white text-slate-950 font-semibold py-3 px-6 text-sm rounded-full transition-colors inline-flex items-center justify-center gap-2 self-start md:self-auto min-h-[44px]"
           >
-            Generate your lookbook →
+            <span>Explore Pricing</span>
+            <span aria-hidden="true">→</span>
           </a>
         </div>
 
-        <div class="grid grid-cols-3 sm:grid-cols-6 gap-4">
-          {castingShowcase.map((c) => (
-            <a
-              href="/ai-studio?mode=clothing&workflow=flat_lay_to_model"
-              class="group block"
-            >
-              <div class="aspect-[3/4] rounded-xl overflow-hidden bg-slate-100">
-                <img
-                  src={c.img}
-                  alt={c.label}
-                  loading="lazy"
-                  class="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
-                />
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8 items-stretch">
+          <!-- Free Trial Card -->
+          <div class="rounded-3xl border border-slate-200 bg-[#FAF9F5] p-6 sm:p-8 flex flex-col justify-between gap-6">
+            <div class="space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-sm font-semibold text-slate-950">Free Trial</span>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-white border border-slate-200 text-slate-700">
+                  NO CARD REQUIRED
+                </span>
               </div>
-              <span class="block text-xs font-medium text-slate-700 group-hover:text-slate-950 text-center mt-2">
-                {c.label}
-              </span>
+
+              <div class="flex items-baseline gap-2">
+                <span class="text-4xl font-bold font-display text-slate-950">
+                  50 Credits
+                </span>
+                <span class="text-xs text-slate-500">on Google Sign-In</span>
+              </div>
+
+              <p class="text-sm text-slate-600 leading-relaxed">
+                Everything you can generate with 50 free credits:
+              </p>
+
+              <div class="pt-3 border-t border-slate-200/80 space-y-2.5 text-sm text-slate-700">
+                <div class="flex items-center justify-between gap-2">
+                  <span><strong class="text-slate-950">12</strong> clothing or AI images</span>
+                  <span class="text-xs font-mono text-slate-500">Amber 2.0</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span><span class="text-[11px] font-mono font-bold text-amber-700 mr-1.5">OR</span><strong class="text-slate-950">5</strong> next-gen images</span>
+                  <span class="text-xs font-mono text-slate-500">Amber 2.5</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span><span class="text-[11px] font-mono font-bold text-amber-700 mr-1.5">OR</span><strong class="text-slate-950">2 × 5s</strong> AI videos</span>
+                  <span class="text-xs font-mono text-slate-500">720p HD</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span><span class="text-[11px] font-mono font-bold text-amber-700 mr-1.5">OR</span><strong class="text-slate-950">1 × 8s</strong> AI video</span>
+                  <span class="text-xs font-mono text-slate-500">1080p Full HD</span>
+                </div>
+              </div>
+            </div>
+
+            <a
+              href="/ai-studio?mode=clothing"
+              data-ga-event="signup_cta_click"
+              data-ga-label="pricing_free_trial"
+              class="w-full bg-white hover:bg-slate-100 border border-slate-300 text-slate-950 font-semibold py-3 px-6 text-sm rounded-full transition-colors text-center min-h-[46px] flex items-center justify-center"
+            >
+              Start Free
             </a>
+          </div>
+
+          <!-- Amber Pro Card -->
+          <div class="rounded-3xl border border-amber-300/90 bg-gradient-to-b from-amber-50/70 to-white p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-[0_18px_50px_-20px_rgba(245,158,11,0.18)]">
+            <div class="space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-sm font-semibold text-slate-950">Amber Pro</span>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-amber-400/90 text-slate-950">
+                  1,000 CREDITS / MO
+                </span>
+              </div>
+
+              <div class="flex items-baseline gap-2">
+                <span class="text-4xl font-bold font-display text-slate-950">
+                  $15
+                </span>
+                <span class="text-xs text-slate-500">/ month</span>
+              </div>
+
+              <p class="text-sm text-slate-600 leading-relaxed">
+                Up to <strong class="text-slate-950">250 clothing shots/mo</strong>, plus 2K &amp; 12s video.
+              </p>
+
+              <div class="pt-3 border-t border-amber-200/70 space-y-2 text-xs text-slate-700">
+                <div class="flex items-center gap-2">
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                  <span>1,000 credits/mo across Photo &amp; Video</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                  <span>2K Ultra HD &amp; 12s video unlocked</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                  <span>3 concurrent jobs &amp; auto credit refund</span>
+                </div>
+              </div>
+            </div>
+
+            <a
+              href="/pricing"
+              data-ga-event="pricing_cta_click"
+              data-ga-label="pricing_amber_pro_card"
+              class="w-full bg-slate-950 hover:bg-slate-800 text-white font-semibold py-3 px-6 text-sm rounded-full transition-colors text-center min-h-[46px] flex items-center justify-center gap-2"
+            >
+              <span>Explore Pricing</span>
+              <span aria-hidden="true">→</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 8: CUSTOM REQUIREMENTS / BUSINESS INQUIRIES
+         =================================================================== -->
+    <section
+      id="custom-request"
+      class="py-16 sm:py-20 lg:py-24 bg-[#FAF9F5] border-b border-slate-200/80 scroll-reveal"
+    >
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+          <div class="lg:col-span-5 space-y-5">
+            <p class="text-xs font-mono uppercase tracking-widest text-amber-700 font-semibold">
+              Custom &amp; Bulk
+            </p>
+            <h2 class="text-3xl sm:text-4xl font-bold font-display text-slate-950 tracking-tight leading-tight">
+              Need higher volume or custom presets?
+            </h2>
+            <p class="text-sm sm:text-base text-slate-600 leading-relaxed">
+              Share your catalog volume or workflow needs—we reply within 12 hours.
+            </p>
+
+            <div class="space-y-3 pt-2 text-sm text-slate-700">
+              <div class="flex items-start gap-3">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-500 mt-2 shrink-0" />
+                <span>Higher credit limits &amp; batch capacity</span>
+              </div>
+              <div class="flex items-start gap-3">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-500 mt-2 shrink-0" />
+                <span>Custom brand scenes, presets &amp; API access</span>
+              </div>
+              <div class="flex items-start gap-3">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-500 mt-2 shrink-0" />
+                <span>Direct reply within 12 hours</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-7">
+            <AreaPartnerBooking client:visible />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         SECTION 9: ACCESSIBLE ACCORDION FAQ
+         =================================================================== -->
+    <section
+      id="faq"
+      class="py-16 sm:py-20 lg:py-24 bg-white border-b border-slate-200/80 scroll-reveal"
+    >
+      <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-10">
+        <div class="text-center mb-10 sm:mb-12 space-y-2">
+          <p class="text-xs font-mono uppercase tracking-widest text-amber-700 font-semibold">
+            FAQ
+          </p>
+          <h2 class="text-3xl sm:text-4xl font-display font-bold text-slate-950 tracking-tight">
+            Frequently asked questions
+          </h2>
+        </div>
+
+        <div class="divide-y divide-slate-200 border-y border-slate-200">
+          {faqItems.map((item, idx) => (
+            <details class="group py-5" open={idx === 0}>
+              <summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-display font-semibold text-base sm:text-lg text-slate-950 hover:text-amber-700 transition-colors select-none min-h-[44px]">
+                <span>{item.q}</span>
+                <svg
+                  class="w-4 h-4 text-slate-400 group-open:rotate-180 group-open:text-slate-950 transition-transform duration-200 shrink-0"
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </summary>
+              <p class="pt-3 pr-6 text-sm text-slate-600 leading-relaxed">
+                {item.a}
+              </p>
+            </details>
           ))}
         </div>
       </div>
-    </div>
-  </section>
+    </section>
+  </main>
 
-  <!-- TURN LOOKBOOKS INTO REELS (AI VIDEO GENERATOR) -->
-  <section
-    class="py-24 bg-white border-b border-slate-200 scroll-reveal"
-    id="video-generator"
-  >
-    <div class="max-w-7xl mx-auto px-6 lg:px-10">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-        <div class="lg:col-span-6 space-y-6">
-          <p class="text-xs font-medium uppercase tracking-widest text-amber-700">
-            AI Video Generator
-          </p>
-
-          <h2 class="text-3xl lg:text-5xl font-bold font-display text-slate-950 tracking-tight leading-tight">
-            Lookbooks that move and sell.
-          </h2>
-
-          <p class="text-slate-500 text-base sm:text-lg leading-relaxed">
-            Animate any generated clothing photo into a 5s–12s vertical Reel in one click—or generate clean 720p, 1080p, and 2K MP4s directly from text prompts with zero watermarks.
-          </p>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-            <div class="border border-slate-200 p-4 rounded-xl bg-[#FAF9F5]">
-              <div class="text-xs font-semibold text-slate-950 mb-1">
-                One-Click Runway Motion
-              </div>
-              <p class="text-xs text-slate-500 leading-relaxed">
-                Send any generated garment photo straight to Video Studio for Reels &amp; TikTok ads.
-              </p>
-            </div>
-            <div class="border border-slate-200 p-4 rounded-xl bg-[#FAF9F5]">
-              <div class="text-xs font-semibold text-slate-950 mb-1">
-                Clean MP4 Exports
-              </div>
-              <p class="text-xs text-slate-500 leading-relaxed">
-                Zero watermarks across 9:16, 16:9, and 1:1 with auto credit protection.
-              </p>
-            </div>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-3.5 pt-2">
-            <a
-              href="/ai-studio?mode=clothing"
-              class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold py-3 px-6 text-sm rounded-xl transition-colors"
-            >
-              Start with clothing shoot →
-            </a>
-            <a
-              href="/free-video-generation"
-              class="border border-slate-200 hover:border-slate-400 bg-white text-slate-900 font-semibold py-3 px-6 text-sm rounded-xl transition-colors"
-            >
-              Explore video generator
-            </a>
-          </div>
-        </div>
-
-        <div class="lg:col-span-6">
-          <div class="rounded-2xl overflow-hidden bg-slate-950 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.2)]">
-            <video
-              src="/videos/video-gen-desktop-video.mp4"
-              autoplay
-              loop
-              muted
-              playsinline
-              class="w-full aspect-video object-cover"
-            ></video>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- HOW IT WORKS + KEY BENEFITS (CLEAN MINIMALIST FLOW) -->
-  <section
-    class="py-24 bg-[#FAF9F5] border-b border-slate-200 scroll-reveal"
-    id="how-it-works"
-  >
-    <div class="max-w-7xl mx-auto px-6 lg:px-10">
-      <div class="max-w-2xl mb-14">
-        <p class="text-xs font-medium uppercase tracking-widest text-amber-700 mb-2">
-          How it works
-        </p>
-        <h2 class="text-3xl lg:text-5xl font-bold text-slate-950 tracking-tight font-display leading-tight">
-          Hanger to storefront in three steps.
-        </h2>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
-        <div class="p-7 rounded-2xl border border-slate-200 bg-white">
-          <span class="text-xs font-mono font-semibold text-amber-700 block mb-4">01</span>
-          <h3 class="text-lg font-bold font-display text-slate-950 mb-2">
-            Drop a garment photo
-          </h3>
-          <p class="text-slate-500 text-sm leading-relaxed">
-            Upload a flat-lay, hanger snap, or mannequin shot—plus an optional back view or matching piece.
-          </p>
-        </div>
-
-        <div class="p-7 rounded-2xl border border-slate-200 bg-white">
-          <span class="text-xs font-mono font-semibold text-amber-700 block mb-4">02</span>
-          <h3 class="text-lg font-bold font-display text-slate-950 mb-2">
-            Pick model, pose &amp; scene
-          </h3>
-          <p class="text-slate-500 text-sm leading-relaxed">
-            Choose Model Shoot, 3D Ghost Shot, or Backdrop Swap across Female, Male, and Kids models.
-          </p>
-        </div>
-
-        <div class="p-7 rounded-2xl border border-slate-200 bg-white">
-          <span class="text-xs font-mono font-semibold text-amber-700 block mb-4">03</span>
-          <h3 class="text-lg font-bold font-display text-slate-950 mb-2">
-            Export photos &amp; Reels
-          </h3>
-          <p class="text-slate-500 text-sm leading-relaxed">
-            Download 1:1, 3:4, or 9:16 catalog shots or animate any lookbook photo into a clean MP4 ad.
-          </p>
-        </div>
-      </div>
-
-      <!-- Minimalist Highlights Bar -->
-      <div class="mt-12 grid grid-cols-2 lg:grid-cols-4 gap-6 pt-10 border-t border-slate-200">
-        <div>
-          <div class="text-2xl font-bold font-display text-slate-950">50 free credits</div>
-          <p class="text-xs text-slate-500 mt-1">Up to 12 images at 4 credits each—no card required.</p>
-        </div>
-        <div>
-          <div class="text-2xl font-bold font-display text-slate-950">Print &amp; fabric lock</div>
-          <p class="text-xs text-slate-500 mt-1">Logos, embroidery, and garment cuts stay faithful.</p>
-        </div>
-        <div>
-          <div class="text-2xl font-bold font-display text-slate-950">$15 / mo Pro</div>
-          <p class="text-xs text-slate-500 mt-1">1,000 monthly credits (up to 250 clothing shoots).</p>
-        </div>
-        <div>
-          <div class="text-2xl font-bold font-display text-slate-950">Commercial rights</div>
-          <p class="text-xs text-slate-500 mt-1">Use across Shopify, Amazon, social, and paid ads.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- CUSTOM REQUIREMENTS & HIGHER LIMITS SECTION -->
-  <section
-    class="py-24 bg-white border-b border-slate-200 scroll-reveal"
-    id="custom-request"
-  >
-    <div class="max-w-7xl mx-auto px-6 lg:px-10">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-14 items-center">
-        <div class="lg:col-span-5 text-left">
-          <p class="text-xs font-medium uppercase tracking-widest text-amber-700 mb-3">
-            High-volume drops &amp; custom limits
-          </p>
-          <h2 class="text-3xl sm:text-5xl font-bold font-display text-slate-950 tracking-tight leading-tight mb-5">
-            Need bulk credits or custom presets?
-          </h2>
-          <p class="text-slate-500 text-base leading-relaxed mb-8">
-            Scaling a large apparel catalog or need higher concurrency and custom studio presets? Send a message directly to our team.
-          </p>
-
-          <div class="space-y-4 text-sm text-slate-600">
-            <div class="flex items-start gap-3">
-              <span class="w-1.5 h-1.5 rounded-full bg-amber-500 mt-2 shrink-0"></span>
-              <span><strong class="text-slate-950">Additional credits &amp; concurrency</strong> for seasonal launches.</span>
-            </div>
-            <div class="flex items-start gap-3">
-              <span class="w-1.5 h-1.5 rounded-full bg-amber-500 mt-2 shrink-0"></span>
-              <span><strong class="text-slate-950">Brand-matched studio scenes</strong> and custom API workflows.</span>
-            </div>
-            <div class="flex items-start gap-3">
-              <span class="w-1.5 h-1.5 rounded-full bg-amber-500 mt-2 shrink-0"></span>
-              <span><strong class="text-slate-950">Direct team reply</strong> within 12 hours.</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="lg:col-span-7">
-          <AreaPartnerBooking client:visible />
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- FAQ SECTION -->
-  <section
-    class="py-24 bg-[#FAF9F5] border-b border-slate-200 scroll-reveal"
-    id="faq"
-  >
-    <div class="max-w-3xl mx-auto px-6 lg:px-10">
-      <div class="text-center mb-14">
-        <p class="text-xs font-medium uppercase tracking-widest text-amber-700 mb-2">
-          FAQ
-        </p>
-        <h2 class="text-3xl sm:text-4xl font-display font-bold text-slate-950 tracking-tight">
-          Common questions
-        </h2>
-      </div>
-
-      <div class="divide-y divide-slate-200 border-t border-b border-slate-200">
-        {faqItems.map((item) => (
-          <div class="py-6">
-            <h3 class="font-bold font-display text-slate-950 text-base sm:text-lg mb-2">
-              {item.q}
-            </h3>
-            <p class="text-slate-500 text-sm leading-relaxed">
-              {item.a}
-            </p>
-          </div>
-        ))}
-      </div>
-    </div>
-  </section>
-
-  <!-- PERF_OPT: Changed client:load to client:visible to defer loading. Change back to client:load if needed. -->
   <Footer client:visible />
 </BaseLayout>

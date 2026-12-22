@@ -9,6 +9,7 @@ from typing import List, Optional
 
 import requests  # type: ignore
 
+from core.moderation import is_prompt_safe
 from utils.image import download_image
 
 logger = logging.getLogger(__name__)
@@ -75,6 +76,11 @@ class AgnesImageAPI:
         refs = [p for p in (reference_image_paths or []) if p]
         if len(refs) > MAX_REFERENCE_IMAGES:
             raise ValueError(f"At most {MAX_REFERENCE_IMAGES} reference images are supported.")
+
+        safe, reason = is_prompt_safe(prompt, has_reference_image=bool(refs))
+        if not safe:
+            logger.warning(f"[Moderation] Rejected prompt in AgnesImageAPI: {reason}")
+            raise ValueError("Your prompt violates our content moderation policy. Please adjust your prompt and try again.")
 
         use_i2i = len(refs) > 0
         model = self.i2i_model if use_i2i else self.model
