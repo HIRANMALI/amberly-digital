@@ -12,6 +12,7 @@ python-multipart>=0.0.6
 edge_tts>=6.1.0          # Azure Edge TTS, free no API Key needed
 srt>=3.5.0               # SRT subtitle parsing/generation tool
 cloudinary>=1.41.0       # Cloudinary image upload
+nudenet>=3.4.2           # Local ONNX NSFW image moderation
 python-dotenv>=1.0.1     # Load .env variables
 
 # v3.0 Database & Auth

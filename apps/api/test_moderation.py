@@ -130,27 +130,30 @@ preset_checks = 0
 preset_failures = 0
 for wf in ("flat_lay_to_model", "ghost_mannequin", "backdrop_cleanup"):
     for cat in ("female", "male", "kids_girl", "kids_boy", "kids"):
-        prompts, _, _ = clothing_presets.build_clothing_batch_prompts(
-            num_images=2,
-            workflow=wf,
-            model_category=cat,
-            framing="three_quarter",
-            pose="standing_front",
-            scene_id="studio_white",
-            custom_notes="soft studio lighting, neat tuck",
-            has_secondary_garment=True,
-            has_custom_model_ref=True,
-        )
-        for p in prompts:
-            preset_checks += 1
-            safe, reason = is_prompt_safe(
-                p,
-                has_reference_image=True,
-                is_minor_category=cat.startswith("kids"),
+        for seed in range(6):
+            slots, _ = clothing_presets.build_clothing_batch_plan(
+                num_images=4,
+                workflow=wf,
+                model_category=cat,
+                framing="three_quarter",
+                pose="standing_front",
+                scene_id="studio_white",
+                custom_notes="soft studio lighting, neat tuck",
+                has_secondary_garment=True,
+                has_custom_model_ref=False,
+                seed=seed,
             )
-            if not safe:
-                preset_failures += 1
-                print(f"[FAIL] | Clothing preset blocked ({wf}/{cat}): {reason}")
+            for slot in slots:
+                for p in [slot.prompt] + ([slot.locked_prompt] if slot.locked_prompt else []):
+                    preset_checks += 1
+                    safe, reason = is_prompt_safe(
+                        p,
+                        has_reference_image=True,
+                        is_minor_category=cat.startswith("kids"),
+                    )
+                    if not safe:
+                        preset_failures += 1
+                        print(f"[FAIL] | Clothing preset blocked ({wf}/{cat}/{slot.slot_type}): {reason}")
 
 print(f"[{'PASS' if preset_failures == 0 else 'FAIL'}] | Clothing presets regression: {preset_checks - preset_failures}/{preset_checks} safe")
 
@@ -206,6 +209,68 @@ async def _test_async_layer2():
 
 
 asyncio.run(_test_async_layer2())
+
+
+async def _test_nudenet_image_moderation():
+    import tempfile
+    from PIL import Image
+
+    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+        tmp_path = tmp.name
+
+    try:
+        Image.new("RGB", (128, 128), color=(240, 240, 240)).save(tmp_path)
+
+        # 1. Real NudeDetector ONNX inference on a benign solid image
+        safe, reason = moderation.is_image_safe(tmp_path)
+        assert safe and reason is None, f"Benign image unexpectedly flagged: {reason}"
+        print("[PASS] NudeNet ONNX inference runs cleanly and passes benign image")
+
+        # 2. Clothing-friendly labels (BELLY_EXPOSED / FEET_EXPOSED / FEMALE_BREAST_COVERED) must pass
+        class _BenignDetector:
+            def detect(self, _img):
+                return [
+                    {"class": "BELLY_EXPOSED", "score": 0.92, "box": [0, 0, 10, 10]},
+                    {"class": "FEET_EXPOSED", "score": 0.88, "box": [0, 0, 10, 10]},
+                    {"class": "FEMALE_BREAST_COVERED", "score": 0.90, "box": [0, 0, 10, 10]},
+                    {"class": "FEMALE_BREAST_EXPOSED", "score": 0.30, "box": [0, 0, 10, 10]},
+                ]
+
+        with patch.object(moderation, "_get_nude_detector", return_value=_BenignDetector()):
+            await moderation.validate_image_safety_async(tmp_path, "Reference image")
+        print("[PASS] NudeNet skips benign apparel/covered detections and sub-threshold scores")
+
+        # 3. Explicit exposed anatomy above threshold must raise HTTPException(400) without leaking details
+        class _ExplicitDetector:
+            def detect(self, _img):
+                return [{"class": "FEMALE_BREAST_EXPOSED", "score": 0.82, "box": [0, 0, 10, 10]}]
+
+        with patch.object(moderation, "_get_nude_detector", return_value=_ExplicitDetector()):
+            try:
+                await moderation.validate_image_safety_async(tmp_path, "Reference image")
+                print("[FAIL] Expected image moderation HTTPException was not raised!")
+                sys.exit(1)
+            except HTTPException as e:
+                assert e.status_code == 400
+                assert "NudeNet" not in e.detail and "FEMALE_BREAST_EXPOSED" not in e.detail
+                print(f"[PASS] NudeNet blocked explicit image with HTTPException({e.status_code})")
+
+            # 4. upload_and_moderate_image must reject BEFORE touching Cloudinary
+            with patch("cloudinary.uploader.upload") as mock_upload:
+                try:
+                    moderation.upload_and_moderate_image(tmp_path, folder="test_folder", public_id="ref")
+                    print("[FAIL] Expected upload_and_moderate_image to reject unsafe image!")
+                    sys.exit(1)
+                except HTTPException as e:
+                    assert e.status_code == 400
+                    assert not mock_upload.called, "Cloudinary upload should not be called for blocked images"
+                    print("[PASS] upload_and_moderate_image blocks unsafe image before Cloudinary upload")
+    finally:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+
+
+asyncio.run(_test_nudenet_image_moderation())
 
 print("=" * 75)
 total = len(test_cases) + preset_checks

@@ -20,14 +20,16 @@ from . import crud, schemas
 from core.moderation import (
     validate_prompt_safety,
     validate_prompt_safety_async,
+    validate_image_safety_async,
     upload_and_moderate_image,
 )
 
 from core.config import get_api_key, get_working_dir, AVAILABLE_VOICES
 from core.brands import resolve_brand_from_request
 from core.clothing_presets import (
+    ClothingBatchSlot,
     SUPPORTED_WORKFLOWS,
-    build_clothing_batch_prompts,
+    build_clothing_batch_plan,
 )
 from utils.image import resolve_closest_aspect_ratio
 from core.pipelines import (
@@ -568,6 +570,9 @@ async def _run_image_generation_task(
     auto_match_ratio: bool = False,
     num_images: int = 1,
     generation_prompts: Optional[List[str]] = None,
+    batch_slots: Optional[List[ClothingBatchSlot]] = None,
+    garment_ref_indices: Optional[List[int]] = None,
+    has_custom_model_ref: bool = False,
 ) -> dict[str, Any]:
     """Shared execution flow for Image Studio and AI Clothing Photoshoot tasks."""
     api_key = get_api_key()
@@ -621,6 +626,16 @@ async def _run_image_generation_task(
             f.write(img_bytes)
         ref_paths.append(upload_path)
 
+    # Scan uploaded reference images locally (NudeNet) before reserving credits
+    for idx, ref_path in enumerate(ref_paths):
+        try:
+            await validate_image_safety_async(ref_path, f"Reference image {idx + 1}")
+        except HTTPException:
+            _cleanup_temp_files(ref_paths)
+            active_image_tasks.pop(task_id, None)
+            cancelled_task_ids.discard(cancel_key)
+            raise
+
     if cancel_event.is_set() or cancel_key in cancelled_task_ids or await request.is_disconnected():
         active_image_tasks.pop(task_id, None)
         cancelled_task_ids.discard(cancel_key)
@@ -672,6 +687,7 @@ async def _run_image_generation_task(
 
     from core.api.agnes_image import AgnesImageAPI, ImageOutput
     image_api = AgnesImageAPI(api_key=api_key, model=image_model_val)
+    temp_cleanup_paths: List[str] = []
 
     async def _is_user_cancelled() -> bool:
         return cancel_event.is_set() or (cancel_key in cancelled_task_ids) or await request.is_disconnected()
@@ -687,6 +703,7 @@ async def _run_image_generation_task(
                         ref_path,
                         folder=f"agnes_video_tool/{task_id}",
                         public_id=public_id,
+                        skip_local_scan=True,
                     )
                     secure_url = response.get("secure_url", "")
                     if secure_url:
@@ -711,58 +728,134 @@ async def _run_image_generation_task(
         if await _is_user_cancelled():
             raise asyncio.CancelledError("Cancelled before image API call")
 
-        prompts_for_batch = (
-            generation_prompts
-            if generation_prompts and len(generation_prompts) == num_images
-            else [generation_prompt] * num_images
+        async def _run_cancellable(awaitable):
+            gen_task = asyncio.ensure_future(awaitable)
+            cancel_wait_task = asyncio.create_task(cancel_event.wait())
+            try:
+                while not gen_task.done():
+                    await asyncio.wait(
+                        {gen_task, cancel_wait_task},
+                        timeout=0.3,
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                    if await _is_user_cancelled():
+                        gen_task.cancel()
+                        raise asyncio.CancelledError("Cancelled during image generation")
+                return await gen_task
+            finally:
+                cancel_wait_task.cancel()
+
+        async def _safe_generate_single(slot_prompt: str, slot_refs: List[str]) -> BaseException | ImageOutput:
+            try:
+                return await image_api.generate_single_image(
+                    prompt=slot_prompt,
+                    reference_image_paths=slot_refs,
+                    size=resolved_size,
+                    ratio=resolved_ratio,
+                )
+            except BaseException as exc:
+                return exc
+
+        effective_slots: List[ClothingBatchSlot]
+        if batch_slots and len(batch_slots) == num_images:
+            effective_slots = batch_slots
+        else:
+            prompts_for_batch = (
+                generation_prompts
+                if generation_prompts and len(generation_prompts) == num_images
+                else [generation_prompt] * num_images
+            )
+            effective_slots = [
+                ClothingBatchSlot(
+                    prompt=p,
+                    label=stored_prompt if num_images == 1 else f"{stored_prompt} ({i + 1}/{num_images})",
+                    slot_type="image",
+                    uses_model=True,
+                )
+                for i, p in enumerate(prompts_for_batch)
+            ]
+
+        garment_refs = (
+            [ref_paths[i] for i in garment_ref_indices if 0 <= i < len(ref_paths)]
+            if garment_ref_indices is not None
+            else list(ref_paths)
+        )
+        model_refs = list(ref_paths)
+        needs_anchor_lock = (
+            not has_custom_model_ref
+            and num_images > 1
+            and any(s.uses_model and s.locked_prompt for s in effective_slots)
         )
 
-        async def _generate_batch() -> list[BaseException | ImageOutput]:
-            return await asyncio.gather(
-                *[
-                    image_api.generate_single_image(
-                        prompt=slot_prompt,
-                        reference_image_paths=ref_paths,
-                        size=resolved_size,
-                        ratio=resolved_ratio,
+        slot_results: dict[int, BaseException | ImageOutput] = {}
+        anchor_temp_path: Optional[str] = None
+
+        if needs_anchor_lock:
+            anchor_candidates = [idx for idx, s in enumerate(effective_slots) if s.slot_type == "on_model"]
+            for anchor_idx in anchor_candidates:
+                anchor_slot = effective_slots[anchor_idx]
+                anchor_res = await _run_cancellable(
+                    _safe_generate_single(anchor_slot.prompt, model_refs)
+                )
+                slot_results[anchor_idx] = anchor_res
+                if isinstance(anchor_res, ImageOutput):
+                    anchor_ext = anchor_res.ext or "png"
+                    candidate_path = os.path.join(
+                        UPLOAD_DIR, f"tmp_anchor_{task_id}_{uuid.uuid4().hex[:6]}.{anchor_ext}"
                     )
-                    for slot_prompt in prompts_for_batch
-                ],
-                return_exceptions=True,
+                    try:
+                        await asyncio.to_thread(anchor_res.save, candidate_path)
+                        if os.path.exists(candidate_path) and os.path.getsize(candidate_path) > 0:
+                            temp_cleanup_paths.append(candidate_path)
+                            anchor_temp_path = candidate_path
+                    except Exception as save_err:
+                        logger.warning(f"[ClothingPhotoshoot] Failed to persist anchor model ref: {save_err}")
+                    break
+
+        remaining_indices = [idx for idx in range(len(effective_slots)) if idx not in slot_results]
+        if remaining_indices:
+            locked_model_refs = (
+                garment_refs[: MAX_IMAGE_REFERENCES - 1] + [anchor_temp_path]
+                if anchor_temp_path
+                else model_refs
             )
 
-        gen_task = asyncio.create_task(_generate_batch())
-        cancel_wait_task = asyncio.create_task(cancel_event.wait())
-        try:
-            while not gen_task.done():
-                await asyncio.wait(
-                    {gen_task, cancel_wait_task},
-                    timeout=0.3,
-                    return_when=asyncio.FIRST_COMPLETED,
-                )
-                if await _is_user_cancelled():
-                    gen_task.cancel()
-                    raise asyncio.CancelledError("Cancelled during image generation")
-            batch_results = await gen_task
-        finally:
-            cancel_wait_task.cancel()
+            def _resolve_slot_call(slot: ClothingBatchSlot) -> tuple[str, List[str]]:
+                if not slot.uses_model:
+                    return slot.prompt, garment_refs
+                if not has_custom_model_ref and anchor_temp_path and slot.locked_prompt:
+                    return slot.locked_prompt, locked_model_refs
+                return slot.prompt, model_refs
 
-        valid_outputs: List[ImageOutput] = []
+            async def _run_remaining_batch():
+                return await asyncio.gather(
+                    *[
+                        _safe_generate_single(*_resolve_slot_call(effective_slots[idx]))
+                        for idx in remaining_indices
+                    ]
+                )
+
+            remaining_outputs = await _run_cancellable(_run_remaining_batch())
+            for idx, item in zip(remaining_indices, remaining_outputs):
+                slot_results[idx] = item
+
+        valid_entries: List[tuple[ClothingBatchSlot, ImageOutput]] = []
         first_error: Optional[Exception] = None
-        for item in batch_results:
+        for idx in range(len(effective_slots)):
+            item = slot_results.get(idx)
             if isinstance(item, ImageOutput):
-                valid_outputs.append(item)
+                valid_entries.append((effective_slots[idx], item))
             elif isinstance(item, Exception) and first_error is None:
                 first_error = item
 
-        if not valid_outputs:
+        if not valid_entries:
             raise first_error or RuntimeError("Image generation returned no outputs")
 
         if await _is_user_cancelled():
             raise asyncio.CancelledError("Cancelled before saving image")
 
-        if len(valid_outputs) < num_images:
-            failed_count = num_images - len(valid_outputs)
+        if len(valid_entries) < num_images:
+            failed_count = num_images - len(valid_entries)
             unit_cost = spec.credit_cost // max(1, num_images)
             partial_refund = failed_count * unit_cost
             if partial_refund > 0:
@@ -778,13 +871,13 @@ async def _run_image_generation_task(
                 db_task.credits_charged = max(0, db_task.credits_charged - partial_refund)
 
         async def _upload_generated_output(
-            idx: int, item_out: ImageOutput
-        ) -> tuple[Optional[str], Optional[str], str, str]:
+            idx: int, slot: ClothingBatchSlot, item_out: ImageOutput
+        ) -> tuple[Optional[str], Optional[str], str, str, ClothingBatchSlot]:
             c_url = ""
             if cloudinary.config().cloud_name:
                 try:
                     logger.info(
-                        f"[Cloudinary] Uploading generated image {idx + 1}/{len(valid_outputs)} for task {task_id}..."
+                        f"[Cloudinary] Uploading generated image {idx + 1}/{len(valid_entries)} for task {task_id}..."
                     )
                     upload_source = item_out.data
                     if item_out.fmt == "b64":
@@ -806,21 +899,25 @@ async def _run_image_generation_task(
             item_url = c_url or (item_out.data if item_out.fmt == "url" else None)
             item_b64 = None if c_url else (item_out.data if item_out.fmt == "b64" else None)
             item_fmt = "url" if item_url else item_out.fmt
-            return item_url, item_b64, item_fmt, item_out.ext
+            return item_url, item_b64, item_fmt, item_out.ext, slot
 
         uploaded_results = await asyncio.gather(
-            *[_upload_generated_output(idx, out) for idx, out in enumerate(valid_outputs)]
+            *[
+                _upload_generated_output(idx, slot, out)
+                for idx, (slot, out) in enumerate(valid_entries)
+            ]
         )
 
         if await _is_user_cancelled():
             raise asyncio.CancelledError("Cancelled before completing image task")
 
-        primary_url, primary_b64, primary_fmt, primary_ext = uploaded_results[0]
-        all_urls = [u for (u, _, _, _) in uploaded_results if u]
+        primary_url, primary_b64, primary_fmt, primary_ext, _ = uploaded_results[0]
+        all_urls = [u for (u, _, _, _, _) in uploaded_results if u]
         if all_urls:
             db_task.parameters = {
                 **(db_task.parameters or {}),
                 "generated_image_urls": all_urls,
+                "generated_shot_labels": [slot.label for (_, _, _, _, slot) in uploaded_results],
                 "generated_count": len(uploaded_results),
             }
 
@@ -842,7 +939,7 @@ async def _run_image_generation_task(
     finally:
         active_image_tasks.pop(task_id, None)
         cancelled_task_ids.discard(cancel_key)
-        _cleanup_temp_files(ref_paths)
+        _cleanup_temp_files(ref_paths + temp_cleanup_paths)
 
     return {
         "ok": True,
@@ -852,8 +949,15 @@ async def _run_image_generation_task(
         "url": primary_url,
         "base64": primary_b64,
         "images": [
-            {"url": u, "base64": b, "format": f, "ext": e}
-            for (u, b, f, e) in uploaded_results
+            {
+                "url": u,
+                "base64": b,
+                "format": f,
+                "ext": e,
+                "label": slot.label,
+                "shot_type": slot.slot_type,
+            }
+            for (u, b, f, e, slot) in uploaded_results
         ],
         "requested_count": num_images,
         "generated_count": len(uploaded_results),
@@ -945,16 +1049,20 @@ async def create_clothing_photoshoot_task(
         )
 
     uploaded_refs: List[UploadFile] = []
+    garment_ref_indices: List[int] = []
     if main_garment is not None and main_garment.filename:
+        garment_ref_indices.append(len(uploaded_refs))
         uploaded_refs.append(main_garment)
     has_secondary = bool(secondary_garment is not None and secondary_garment.filename)
     if has_secondary and secondary_garment is not None:
+        garment_ref_indices.append(len(uploaded_refs))
         uploaded_refs.append(secondary_garment)
     has_model_ref = bool(model_reference is not None and model_reference.filename)
     if has_model_ref and model_reference is not None:
         uploaded_refs.append(model_reference)
     for extra in (reference_images or []):
         if extra is not None and bool(extra.filename):
+            garment_ref_indices.append(len(uploaded_refs))
             uploaded_refs.append(extra)
 
     if not uploaded_refs:
@@ -970,7 +1078,7 @@ async def create_clothing_photoshoot_task(
             detail="Please describe your custom background or environment.",
         )
 
-    batch_prompts, summary, _ = build_clothing_batch_prompts(
+    batch_slots, summary = build_clothing_batch_plan(
         num_images=num_images,
         workflow=normalized_wf,
         model_category=model_category.strip().lower(),
@@ -981,7 +1089,7 @@ async def create_clothing_photoshoot_task(
         has_secondary_garment=has_secondary,
         has_custom_model_ref=has_model_ref,
     )
-    generation_prompt = batch_prompts[0]
+    generation_prompt = batch_slots[0].prompt
     stored_summary = f"{summary} — {custom_notes.strip()[:80]}" if (custom_notes and custom_notes.strip()) else summary
 
     locked_model = "agnes-image-2.0-flash"
@@ -1011,7 +1119,9 @@ async def create_clothing_photoshoot_task(
         db=db,
         auto_match_ratio=auto_match,
         num_images=num_images,
-        generation_prompts=batch_prompts,
+        batch_slots=batch_slots,
+        garment_ref_indices=garment_ref_indices,
+        has_custom_model_ref=has_model_ref,
     )
 
 @router.post("/simple")
@@ -1339,6 +1449,15 @@ async def create_creative_task(
         upload_path = os.path.join(UPLOAD_DIR, f"{task_id}_ref_{reference_image.filename}")
         with open(upload_path, "wb") as f:
             f.write(await reference_image.read())
+        try:
+            await validate_image_safety_async(upload_path, "Reference image")
+        except HTTPException:
+            if os.path.exists(upload_path):
+                try:
+                    os.remove(upload_path)
+                except Exception:
+                    pass
+            raise
         state.reference_image = upload_path
 
     # Reserve quota / credits and save to database

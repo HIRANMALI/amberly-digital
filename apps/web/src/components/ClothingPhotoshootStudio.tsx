@@ -494,7 +494,13 @@ export const ClothingPhotoshootStudio: React.FC<ClothingPhotoshootStudioProps> =
       }
 
       if (data.ok) {
-        const rawItems: Array<{ format?: string; ext?: string; url?: string | null; base64?: string | null }> =
+        const rawItems: Array<{
+          format?: string;
+          ext?: string;
+          url?: string | null;
+          base64?: string | null;
+          label?: string | null;
+        }> =
           Array.isArray(data.images) && data.images.length > 0 ? data.images : [data];
 
         const baseId = data.task_id || clientTaskId;
@@ -513,7 +519,9 @@ export const ClothingPhotoshootStudio: React.FC<ClothingPhotoshootStudioProps> =
               url: resolvedUrl,
               beforeUrl: beforePreviewUrl,
               workflow,
-              label: rawItems.length > 1 ? `${baseLabel} (${idx + 1}/${rawItems.length})` : baseLabel,
+              label:
+                item.label ||
+                (rawItems.length > 1 ? `${baseLabel} (${idx + 1}/${rawItems.length})` : baseLabel),
               createdAt: Date.now() + idx,
             } satisfies SessionShot;
           })
@@ -1245,7 +1253,11 @@ export const ClothingPhotoshootStudio: React.FC<ClothingPhotoshootStudioProps> =
                     {numImages > 1 && (
                       <p className="text-[11px] text-neutral-500 leading-snug">
                         {workflow === 'flat_lay_to_model'
-                          ? `Generates ${numImages} variations across natural poses.`
+                          ? numImages >= 4
+                            ? 'Locks onto 1 model across randomized poses, a close-up detail shot, and a flat-lay.'
+                            : numImages === 3
+                              ? 'Locks onto 1 model with 3 randomized shots (poses, close-up & flat-lay).'
+                              : 'Locks onto 1 model across 2 randomized shots.'
                           : workflow === 'ghost_mannequin'
                             ? `Generates ${numImages} clean 3D packshot takes.`
                             : `Generates ${numImages} lighting & depth takes while locking the outfit.`}

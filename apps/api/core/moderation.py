@@ -626,6 +626,130 @@ async def validate_prompt_safety_async(
             )
 
 
+_PUBLIC_IMAGE_MODERATION_DETAIL = (
+    "Uploaded image was flagged and rejected by content moderation. Please upload an appropriate image."
+)
+
+# ═══════════════════════════════════════════════════
+# Local Image NSFW Moderation (NudeNet v3 ONNX)
+# ═══════════════════════════════════════════════════
+
+# Only block explicit nudity; do not block covered body parts or benign exposed
+# labels (BELLY_EXPOSED, FEET_EXPOSED, ARMPITS_EXPOSED, MALE_BREAST_EXPOSED)
+# so normal apparel, fitness, and swimwear/fashion photoshoots pass cleanly.
+_NUDENET_BLOCKED_THRESHOLDS: dict[str, float] = {
+    "FEMALE_GENITALIA_EXPOSED": 0.45,
+    "MALE_GENITALIA_EXPOSED": 0.45,
+    "ANUS_EXPOSED": 0.45,
+    "FEMALE_BREAST_EXPOSED": 0.55,
+    "BUTTOCKS_EXPOSED": 0.60,
+}
+
+_NUDE_DETECTOR = None
+_NUDE_DETECTOR_LOCK = threading.Lock()
+_NUDE_DETECTOR_UNAVAILABLE = False
+
+
+def _image_moderation_enabled() -> bool:
+    return os.environ.get("MODERATION_IMAGE_ENABLED", "true").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+
+
+def _get_nude_detector():
+    global _NUDE_DETECTOR, _NUDE_DETECTOR_UNAVAILABLE
+    if _NUDE_DETECTOR is not None:
+        return _NUDE_DETECTOR
+    if _NUDE_DETECTOR_UNAVAILABLE:
+        return None
+    with _NUDE_DETECTOR_LOCK:
+        if _NUDE_DETECTOR is not None:
+            return _NUDE_DETECTOR
+        if _NUDE_DETECTOR_UNAVAILABLE:
+            return None
+        try:
+            from nudenet import NudeDetector  # type: ignore
+
+            _NUDE_DETECTOR = NudeDetector()
+            logger.info("[Moderation] NudeNet image detector initialized.")
+            return _NUDE_DETECTOR
+        except Exception as e:
+            _NUDE_DETECTOR_UNAVAILABLE = True
+            logger.warning(f"[Moderation] NudeNet unavailable, skipping local image scan ({type(e).__name__}: {e})")
+            return None
+
+
+def _load_bgr_image_for_detector(file_path: str):
+    """Load an image into a 3-channel BGR numpy array so grayscale/RGBA/WebP files work reliably."""
+    from PIL import Image, ImageOps  # type: ignore
+    import numpy as np  # type: ignore
+
+    with Image.open(file_path) as img:
+        img = ImageOps.exif_transpose(img).convert("RGB")
+        rgb = np.asarray(img, dtype=np.uint8)
+        return rgb[:, :, ::-1].copy()
+
+
+def is_image_safe(file_path: str) -> Tuple[bool, Optional[str]]:
+    """
+    Scan a local image file with NudeNet v3 (ONNX) for explicit nudity.
+    Returns (True, None) if safe, or (False, internal_reason) if flagged.
+    """
+    if not _image_moderation_enabled():
+        return True, None
+    if not file_path or not os.path.exists(file_path):
+        return True, None
+
+    detector = _get_nude_detector()
+    if detector is None:
+        return True, None
+
+    try:
+        try:
+            img_input = _load_bgr_image_for_detector(file_path)
+            detections = detector.detect(img_input)
+        except Exception:
+            detections = detector.detect(file_path)
+
+        for det in detections or []:
+            label = str(det.get("class", "")).strip()
+            raw_score = det.get("score", 0.0)
+            if not isinstance(raw_score, (int, float)):
+                continue
+            score = float(raw_score)
+            threshold = _NUDENET_BLOCKED_THRESHOLDS.get(label)
+            if threshold is not None and score >= threshold:
+                return False, f"NudeNet detected {label} ({score:.2f} >= {threshold:.2f})"
+        return True, None
+    except Exception as e:
+        logger.warning(f"[Moderation] Local image scan skipped for {file_path} ({type(e).__name__}: {e})")
+        return True, None
+
+
+def validate_image_safety(file_path: Optional[str], field_name: str = "Image") -> None:
+    """Synchronous local image safety validator. Raises HTTPException(400) on violation."""
+    if not file_path or not os.path.exists(file_path):
+        return
+
+    is_safe, reason = is_image_safe(file_path)
+    if not is_safe:
+        logger.warning(f"[Moderation] Rejected {field_name} ({file_path}): {reason}")
+        raise HTTPException(
+            status_code=400,
+            detail=_PUBLIC_IMAGE_MODERATION_DETAIL,
+        )
+
+
+async def validate_image_safety_async(file_path: Optional[str], field_name: str = "Image") -> None:
+    """Async wrapper around validate_image_safety for FastAPI route handlers."""
+    if not file_path or not os.path.exists(file_path):
+        return
+    await asyncio.to_thread(validate_image_safety, file_path, field_name)
+
+
 # ═══════════════════════════════════════════════════
 # Cloudinary Image Moderation
 # ═══════════════════════════════════════════════════
@@ -634,15 +758,19 @@ def upload_and_moderate_image(
     file_path: str,
     folder: str,
     public_id: Optional[str] = None,
-    moderation_model: Optional[str] = None
+    moderation_model: Optional[str] = None,
+    skip_local_scan: bool = False,
 ) -> dict:
     """
-    Uploads an image to Cloudinary for permanent storage.
+    Runs local NudeNet image moderation and uploads the image to Cloudinary for permanent storage.
     If a moderation_model is provided (and supported on the Cloudinary account),
-    it checks the moderation verdict. Otherwise it directly stores the image safely.
+    it also checks the Cloudinary moderation verdict.
 
     Returns the Cloudinary upload response dictionary.
     """
+    if not skip_local_scan:
+        validate_image_safety(file_path, public_id or "Image")
+
     import cloudinary
     import cloudinary.uploader
 
