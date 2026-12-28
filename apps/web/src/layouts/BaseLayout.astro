@@ -302,7 +302,7 @@ const ringgApiKey = import.meta.env.PUBLIC_RINGG_API_KEY;
                     ? quota.credits
                     : quota && typeof quota.total_credits === "number"
                       ? quota.total_credits
-                      : 50;
+                      : 30;
                 var plan = (quota && quota.plan) || "free";
 
                 localStorage.setItem("ai_credits_display", credits + " Credits");
@@ -328,7 +328,7 @@ const ringgApiKey = import.meta.env.PUBLIC_RINGG_API_KEY;
                 window.dispatchEvent(
                   new CustomEvent("creditsUpdated", {
                     detail: {
-                      totalCredits: 50,
+                      totalCredits: 30,
                       isAuthenticated: false,
                       plan: "free",
                     },

@@ -470,7 +470,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
           detail: {
             isAuthenticated: Boolean(user),
             plan: quota?.plan || 'free',
-            totalCredits: quota ? (quota.credits ?? quota.total_credits ?? 0) : 50,
+            totalCredits: quota ? (quota.credits ?? quota.total_credits ?? 0) : 30,
           },
         })
       );
@@ -1823,7 +1823,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     return billingCosts.video[videoQuality]?.[duration] ?? 20;
   }, [isVideoMode, imageModel, videoQuality, duration, billingCosts]);
 
-  const totalCredits = quota ? (quota.credits ?? quota.total_credits ?? 0) : (user ? 0 : 50);
+  const totalCredits = quota ? (quota.credits ?? quota.total_credits ?? 0) : (user ? 0 : 30);
   const isLimitHit = user !== null && quota !== null && totalCredits < estimatedCredits;
 
   const isGenerateDisabled = isSubmitting || 
@@ -3669,13 +3669,13 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
 
             <div className="space-y-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FCD34D] border border-slate-950 text-[10px] font-black uppercase tracking-wider text-slate-950">
-                <Zap className="w-3 h-3" /> 50 Free Credits Included
+                <Zap className="w-3 h-3" /> 30 Free Credits Included
               </span>
               <h3 className="text-xl font-black font-display uppercase text-slate-950 tracking-tight">
                 Sign In to Render Your {isVideoMode ? 'Video' : 'Image'}
               </h3>
               <p className="text-xs text-slate-600 font-medium leading-relaxed">
-                Your prompt is saved automatically. Continue with Google to claim 50 free credits (no card required) and generate watermark-free output.
+                Your prompt is saved automatically. Continue with Google to claim 30 free credits (no card required) and generate watermark-free output.
               </p>
             </div>
 
@@ -3691,7 +3691,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
               className="w-full py-3 px-4 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-colors shadow-sm"
             >
               <GoogleLogo />
-              <span>Continue with Google &amp; Claim 50 Credits</span>
+              <span>Continue with Google &amp; Claim 30 Credits</span>
             </a>
           </div>
         </div>
