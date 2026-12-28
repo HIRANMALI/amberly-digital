@@ -1339,7 +1339,7 @@ export const ClothingPhotoshootStudio: React.FC<ClothingPhotoshootStudioProps> =
               <span>
                 {user
                   ? `Generate${numImages > 1 ? ` ${numImages} Images` : ''} · ${totalCreditCost} Credits`
-                  : 'Sign in & Generate · 50 Free Credits'}
+                  : 'Sign in & Generate · 30 Free Credits'}
               </span>
             </button>
           )}
