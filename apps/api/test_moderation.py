@@ -211,7 +211,7 @@ async def _test_async_layer2():
 asyncio.run(_test_async_layer2())
 
 
-async def _test_nudenet_image_moderation():
+async def _test_openai_image_moderation():
     import tempfile
     from PIL import Image
 
@@ -221,56 +221,73 @@ async def _test_nudenet_image_moderation():
     try:
         Image.new("RGB", (128, 128), color=(240, 240, 240)).save(tmp_path)
 
-        # 1. Real NudeDetector ONNX inference on a benign solid image
-        safe, reason = moderation.is_image_safe(tmp_path)
-        assert safe and reason is None, f"Benign image unexpectedly flagged: {reason}"
-        print("[PASS] NudeNet ONNX inference runs cleanly and passes benign image")
+        class _FakeModerationResp:
+            def __init__(self, payload: dict):
+                self._payload = payload
 
-        # 2. Clothing-friendly labels (BELLY_EXPOSED / FEET_EXPOSED / FEMALE_BREAST_COVERED) must pass
-        class _BenignDetector:
-            def detect(self, _img):
-                return [
-                    {"class": "BELLY_EXPOSED", "score": 0.92, "box": [0, 0, 10, 10]},
-                    {"class": "FEET_EXPOSED", "score": 0.88, "box": [0, 0, 10, 10]},
-                    {"class": "FEMALE_BREAST_COVERED", "score": 0.90, "box": [0, 0, 10, 10]},
-                    {"class": "FEMALE_BREAST_EXPOSED", "score": 0.30, "box": [0, 0, 10, 10]},
-                ]
+            def raise_for_status(self):
+                return None
 
-        with patch.object(moderation, "_get_nude_detector", return_value=_BenignDetector()):
-            await moderation.validate_image_safety_async(tmp_path, "Reference image")
-        print("[PASS] NudeNet skips benign apparel/covered detections and sub-threshold scores")
+            def json(self):
+                return self._payload
 
-        # 3. Explicit exposed anatomy above threshold must raise HTTPException(400) without leaking details
-        class _ExplicitDetector:
-            def detect(self, _img):
-                return [{"class": "FEMALE_BREAST_EXPOSED", "score": 0.82, "box": [0, 0, 10, 10]}]
-
-        with patch.object(moderation, "_get_nude_detector", return_value=_ExplicitDetector()):
-            try:
+        # 1. Safe fashion/apparel image passes cleanly
+        safe_payload = {
+            "results": [
+                {
+                    "flagged": False,
+                    "categories": {"sexual": False, "violence/graphic": False, "self-harm": False},
+                    "category_scores": {"sexual": 0.02, "violence/graphic": 0.0, "self-harm": 0.0},
+                }
+            ]
+        }
+        moderation._IMAGE_CACHE.clear()
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "test-openai-key", "MODERATION_IMAGE_ENABLED": "true"}):
+            with patch.object(moderation.requests, "post", return_value=_FakeModerationResp(safe_payload)):
+                safe, reason = moderation.is_image_safe(tmp_path)
+                assert safe and reason is None, f"Benign image unexpectedly flagged: {reason}"
                 await moderation.validate_image_safety_async(tmp_path, "Reference image")
-                print("[FAIL] Expected image moderation HTTPException was not raised!")
-                sys.exit(1)
-            except HTTPException as e:
-                assert e.status_code == 400
-                assert "NudeNet" not in e.detail and "FEMALE_BREAST_EXPOSED" not in e.detail
-                print(f"[PASS] NudeNet blocked explicit image with HTTPException({e.status_code})")
+        print("[PASS] OpenAI omni-moderation-latest passes safe image")
 
-            # 4. upload_and_moderate_image must reject BEFORE touching Cloudinary
-            with patch("cloudinary.uploader.upload") as mock_upload:
+        # 2. Explicit sexual image must raise HTTPException(400) without leaking details
+        unsafe_payload = {
+            "results": [
+                {
+                    "flagged": True,
+                    "categories": {"sexual": True, "violence/graphic": False},
+                    "category_scores": {"sexual": 0.91, "violence/graphic": 0.0},
+                }
+            ]
+        }
+        moderation._IMAGE_CACHE.clear()
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "test-openai-key", "MODERATION_IMAGE_ENABLED": "true"}):
+            with patch.object(moderation.requests, "post", return_value=_FakeModerationResp(unsafe_payload)):
                 try:
-                    moderation.upload_and_moderate_image(tmp_path, folder="test_folder", public_id="ref")
-                    print("[FAIL] Expected upload_and_moderate_image to reject unsafe image!")
+                    await moderation.validate_image_safety_async(tmp_path, "Reference image")
+                    print("[FAIL] Expected image moderation HTTPException was not raised!")
                     sys.exit(1)
                 except HTTPException as e:
                     assert e.status_code == 400
-                    assert not mock_upload.called, "Cloudinary upload should not be called for blocked images"
-                    print("[PASS] upload_and_moderate_image blocks unsafe image before Cloudinary upload")
+                    assert "OpenAI" not in e.detail and "sexual" not in e.detail.lower()
+                    print(f"[PASS] OpenAI moderation blocked explicit image with HTTPException({e.status_code})")
+
+                # 3. upload_and_moderate_image must reject BEFORE touching Cloudinary
+                with patch("cloudinary.uploader.upload") as mock_upload:
+                    try:
+                        moderation.upload_and_moderate_image(tmp_path, folder="test_folder", public_id="ref")
+                        print("[FAIL] Expected upload_and_moderate_image to reject unsafe image!")
+                        sys.exit(1)
+                    except HTTPException as e:
+                        assert e.status_code == 400
+                        assert not mock_upload.called, "Cloudinary upload should not be called for blocked images"
+                        print("[PASS] upload_and_moderate_image blocks unsafe image before Cloudinary upload")
     finally:
+        moderation._IMAGE_CACHE.clear()
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
 
 
-asyncio.run(_test_nudenet_image_moderation())
+asyncio.run(_test_openai_image_moderation())
 
 print("=" * 75)
 total = len(test_cases) + preset_checks
