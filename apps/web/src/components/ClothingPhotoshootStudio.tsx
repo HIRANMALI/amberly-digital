@@ -183,7 +183,7 @@ export const ClothingPhotoshootStudio: React.FC<ClothingPhotoshootStudioProps> =
   const [isLoadingSample, setIsLoadingSample] = useState(false);
 
   const [isGenerating, setIsGenerating] = useState(false);
-  const [isCancelling, setIsCancelling] = useState(false);
+  const [canCancel, setCanCancel] = useState(false);
   const [progressMsg, setProgressMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [cancelNotice, setCancelNotice] = useState<string | null>(null);
@@ -415,7 +415,7 @@ export const ClothingPhotoshootStudio: React.FC<ClothingPhotoshootStudioProps> =
     activeTaskIdRef.current = clientTaskId;
 
     setIsGenerating(true);
-    setIsCancelling(false);
+    setCanCancel(true);
     setMobilePane('preview');
     setProgressMsg('Preparing garment shoot...');
 
@@ -451,6 +451,8 @@ export const ClothingPhotoshootStudio: React.FC<ClothingPhotoshootStudioProps> =
         }, 1200);
       });
       if (runIdRef.current !== runId) return;
+
+      setCanCancel(false);
 
       const controller = new AbortController();
       abortRef.current = controller;
@@ -533,6 +535,7 @@ export const ClothingPhotoshootStudio: React.FC<ClothingPhotoshootStudioProps> =
           setCompareMode(resolvedShots.length > 1 ? 'grid' : 'after');
         }
         activeTaskIdRef.current = null;
+        setCanCancel(false);
         setIsGenerating(false);
         setProgressMsg('');
         onTaskCompleted();
@@ -541,50 +544,34 @@ export const ClothingPhotoshootStudio: React.FC<ClothingPhotoshootStudioProps> =
     } catch (err: any) {
       if (err?.name === 'AbortError' || runIdRef.current !== runId) return;
       setErrorMsg(err?.message || 'Failed to generate photoshoot.');
+      setCanCancel(false);
       setIsGenerating(false);
       setProgressMsg('');
       activeTaskIdRef.current = null;
     }
   };
 
-  const handleCancel = async () => {
-    if (isCancelling) return;
-    runIdRef.current += 1;
-    const activeId = activeTaskIdRef.current;
+  const handleCancel = () => {
     const wasPreDispatch = preTimerRef.current !== null;
-
-    if (preTimerRef.current) {
-      clearTimeout(preTimerRef.current);
-      preTimerRef.current = null;
+    if (!wasPreDispatch) {
+      setCanCancel(false);
+      return;
     }
+
+    runIdRef.current += 1;
+    clearTimeout(preTimerRef.current!);
+    preTimerRef.current = null;
+
     if (abortRef.current) {
       abortRef.current.abort();
       abortRef.current = null;
     }
 
-    if (wasPreDispatch || !activeId) {
-      activeTaskIdRef.current = null;
-      setIsGenerating(false);
-      setProgressMsg('');
-      setCancelNotice('Cancelled — no credits were used.');
-      return;
-    }
-
-    setIsCancelling(true);
-    setProgressMsg('Cancelling & refunding credits...');
-    try {
-      await apiFetch(`/tasks/${activeId}/stop`, { method: 'POST' }, true);
-      setCancelNotice('Cancelled — held credits refunded.');
-    } catch {
-      setCancelNotice('Cancellation requested.');
-    } finally {
-      activeTaskIdRef.current = null;
-      setIsCancelling(false);
-      setIsGenerating(false);
-      setProgressMsg('');
-      refreshProfile();
-      onTaskCompleted();
-    }
+    activeTaskIdRef.current = null;
+    setCanCancel(false);
+    setIsGenerating(false);
+    setProgressMsg('');
+    setCancelNotice('Cancelled — no credits were used.');
   };
 
   const handleUseResultInBackdropSwap = async (shot: SessionShot) => {
@@ -1320,15 +1307,25 @@ export const ClothingPhotoshootStudio: React.FC<ClothingPhotoshootStudioProps> =
           )}
 
           {isGenerating ? (
-            <button
-              type="button"
-              onClick={handleCancel}
-              disabled={isCancelling}
-              className="w-full py-3 px-4 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-              <span>{isCancelling ? 'Cancelling...' : 'Cancel & refund credits'}</span>
-            </button>
+            canCancel ? (
+              <button
+                type="button"
+                onClick={handleCancel}
+                className="w-full py-3 px-4 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+                <span>Cancel</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="w-full py-3 px-4 rounded-xl bg-neutral-100 border border-neutral-200 text-neutral-500 text-sm font-semibold flex items-center justify-center gap-2 cursor-not-allowed"
+              >
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Generating...</span>
+              </button>
+            )
           ) : (
             <button
               type="submit"
@@ -1399,15 +1396,16 @@ export const ClothingPhotoshootStudio: React.FC<ClothingPhotoshootStudioProps> =
                 <p className="text-xs text-neutral-500 mt-1.5 max-w-xs">
                   Preserving fabric texture, prints, and buttons while rendering your scene.
                 </p>
-                <button
-                  type="button"
-                  onClick={handleCancel}
-                  disabled={isCancelling}
-                  className="lg:hidden mt-6 py-2.5 px-4 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                  <span>{isCancelling ? 'Cancelling...' : 'Cancel & refund credits'}</span>
-                </button>
+                {canCancel && (
+                  <button
+                    type="button"
+                    onClick={handleCancel}
+                    className="lg:hidden mt-6 py-2.5 px-4 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Cancel</span>
+                  </button>
+                )}
               </div>
             ) : activeShot ? (
               <>

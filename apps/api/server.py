@@ -1,5 +1,5 @@
 """
-Agnes Video Generator v2.0 — FastAPI Service Layer
+Amberly Digital — FastAPI Service Layer
 """
 
 import dotenv
@@ -10,8 +10,7 @@ import json
 import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Form, HTTPException
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import PlainTextResponse, RedirectResponse
 
 from core.config import get_api_key, set_api_key, delete_api_key, get_api_key_source, get_working_dir, AVAILABLE_VOICES
 
@@ -79,7 +78,14 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Agnes Video Generator", lifespan=lifespan)
+enable_docs = os.getenv("ENABLE_API_DOCS", "false").lower() in ("1", "true", "yes")
+app = FastAPI(
+    title="Amberly Digital API",
+    lifespan=lifespan,
+    docs_url="/docs" if enable_docs else None,
+    redoc_url="/redoc" if enable_docs else None,
+    openapi_url="/openapi.json" if enable_docs else None,
+)
 
 # Register standardized response formatting & exception handlers
 from core.middleware import register_standardized_responses
@@ -141,13 +147,10 @@ app.include_router(consultations_router, prefix="/api/v1/consultations", tags=["
 
 
 # ═══════════════════════════════════════════════════
-# Static files + Root
+# Root Redirect, Robots & Health
 # ═══════════════════════════════════════════════════
 
-
-static_dir = os.path.join(os.path.dirname(__file__), "static")
-if os.path.exists(static_dir):
-    app.mount("/static", StaticFiles(directory=static_dir), name="static")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "https://amberlydigital.com").rstrip("/") or "https://amberlydigital.com"
 
 
 @app.get("/api/v1/health")
@@ -155,12 +158,21 @@ async def health():
     return {"status": "ok"}
 
 
-@app.get("/")
+@app.get("/robots.txt", include_in_schema=False)
+async def robots_txt():
+    return PlainTextResponse(
+        "User-agent: *\nDisallow: /\n",
+        headers={"X-Robots-Tag": "noindex, nofollow"},
+    )
+
+
+@app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
 async def root():
-    index_path = os.path.join(os.path.dirname(__file__), "static", "index.html")
-    if os.path.exists(index_path):
-        return FileResponse(index_path)
-    return {"message": "Amberly Digital Video Generator API"}
+    return RedirectResponse(
+        url=FRONTEND_URL,
+        status_code=302,
+        headers={"X-Robots-Tag": "noindex, nofollow"},
+    )
 
 
 # ═══════════════════════════════════════════════════
