@@ -610,6 +610,14 @@ const currentPath = Astro.url.pathname;
       return;
     }
 
+    let hasSessionHint = false;
+    try {
+      hasSessionHint =
+        localStorage.getItem("user_profile") !== null ||
+        document.cookie.includes("user_name=");
+    } catch {}
+    if (!hasSessionHint) return;
+
     const navEl = document.getElementById("primary-navigation");
     const apiUrl = navEl?.dataset.apiUrl || "";
     const localApiUrl = navEl?.dataset.localApiUrl || "";

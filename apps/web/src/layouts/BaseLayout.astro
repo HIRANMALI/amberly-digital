@@ -32,6 +32,8 @@ const canonicalUrl = new URL(
 
 const publicApiUrl = import.meta.env.PUBLIC_API_URL;
 const publicLocalApiUrl = import.meta.env.PUBLIC_LOCAL_API_URL;
+const publicPosthogKey = import.meta.env.PUBLIC_POSTHOG_KEY;
+const publicPosthogHost = import.meta.env.PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com";
 
 // Ringg.AI widget: exclude /ai-studio, /pricing, /blog, and /admin routes (and all their sub-pages)
 const showRinggWidget =
@@ -131,9 +133,82 @@ const ringgApiKey = import.meta.env.PUBLIC_RINGG_API_KEY;
           if (typeof window.gtag === "function") {
             window.gtag("event", eventName, params || {});
           }
+          if (window.posthog && typeof window.posthog.capture === "function") {
+            window.posthog.capture(eventName, params || {});
+          }
+        } catch (e) {}
+      };
+
+      window.identifyAmberlyUser = function (user) {
+        try {
+          if (!user || !user.id) return;
+          if (typeof window.clarity === "function") {
+            window.clarity("identify", String(user.id), null, null, user.name || undefined);
+            if (user.plan) {
+              window.clarity("set", "plan", String(user.plan));
+            }
+          }
+          if (window.posthog && typeof window.posthog.identify === "function") {
+            var props = {};
+            if (user.email) props.email = String(user.email);
+            if (user.name) props.name = String(user.name);
+            if (user.plan) props.plan = String(user.plan);
+            window.posthog.identify(String(user.id), props);
+          }
+        } catch (e) {}
+      };
+
+      window.resetAmberlyAnalytics = function () {
+        try {
+          if (window.posthog && typeof window.posthog.reset === "function") {
+            window.posthog.reset();
+          }
         } catch (e) {}
       };
     </script>
+
+    {!Astro.url.pathname.startsWith('/admin') && (
+      <script is:inline type="text/javascript">
+        (function(c,l,a,r,i,t,y){
+            c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+            t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+            y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+        })(window, document, "clarity", "script", "1026zu9lwok");
+      </script>
+    )}
+
+    {!Astro.url.pathname.startsWith('/admin') && publicPosthogKey && (
+      <script is:inline define:vars={{ publicPosthogKey, publicPosthogHost }}>
+        !function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+".people (stub)"},o="init capture register register_once register_for_session unregister unregister_for_session getFeatureFlag getFeatureFlagPayload isFeatureEnabled reloadFeatureFlags updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures on onFeatureFlags onSessionId getSurveys getActiveMatchingSurveys renderSurvey canRenderSurvey getNextSurveyStep identify setPersonProperties group resetGroups setPersonPropertiesForFlags resetPersonPropertiesForFlags setGroupPropertiesForFlags resetGroupPropertiesForFlags reset get_distinct_id getGroups get_session_id get_session_replay_url alias set_config startSessionRecording stopSessionRecording sessionRecordingStarted captureException loadToolbar get_property getSessionProperty createPersonProfile opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing clear_opt_in_out_capturing debug getPageViewId".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
+        window.posthog.init(publicPosthogKey, {
+          api_host: publicPosthogHost,
+          person_profiles: "identified_only",
+          disable_session_recording: true
+        });
+      </script>
+    )}
+
+    {!Astro.url.pathname.startsWith('/admin') && (
+      <script is:inline>
+        (function () {
+          try {
+            var rawProfile = localStorage.getItem("user_profile");
+            if (rawProfile) {
+              var parsedProfile = JSON.parse(rawProfile);
+              var rawQuota = localStorage.getItem("user_quota");
+              var parsedQuota = rawQuota ? JSON.parse(rawQuota) : null;
+              if (parsedProfile && parsedProfile.id && typeof window.identifyAmberlyUser === "function") {
+                window.identifyAmberlyUser({
+                  id: parsedProfile.id,
+                  name: parsedProfile.name,
+                  plan: (parsedQuota && parsedQuota.plan) || "free"
+                });
+              }
+            }
+          } catch (e) {}
+        })();
+      </script>
+    )}
 
     <!-- Warm up hosted backend (Render spin-up) and sync user session once on load -->
     {(publicApiUrl || publicLocalApiUrl) && (
@@ -226,24 +301,36 @@ const ringgApiKey = import.meta.env.PUBLIC_RINGG_API_KEY;
               }
             });
             window.addEventListener("pagehide", flushTelemetry);
-            setInterval(function () {
-              if (document.visibilityState === "visible") {
-                flushTelemetry();
-              }
-            }, 30000);
           }
 
           if (window.__amberlySessionSyncPromise) return;
 
           window.__amberlySessionSyncPromise = (async function () {
             try {
-              // Wake backend asynchronously if sleeping
-              fetch(activeApiUrl + "/health").catch(function () {});
-
               // Studio manages its own full session lifecycle
               if (window.location.pathname.startsWith("/ai-studio")) {
                 return null;
               }
+
+              // Avoid waking backend for anonymous visitors or crawlers with no session hint
+              var hasSessionHint = false;
+              try {
+                hasSessionHint =
+                  localStorage.getItem("user_profile") !== null ||
+                  document.cookie.indexOf("user_name=") !== -1;
+              } catch (e) {}
+              if (!hasSessionHint) {
+                return null;
+              }
+
+              // On non-pricing pages, avoid re-fetching /users/me on every navigation within 5 minutes
+              var isPricingPage = window.location.pathname.startsWith("/pricing");
+              try {
+                var lastSync = Number(sessionStorage.getItem("amberly_last_sync_ms") || "0");
+                if (!isPricingPage && lastSync > 0 && Date.now() - lastSync < 300000) {
+                  return null;
+                }
+              } catch (e) {}
 
               var res = await fetch(activeApiUrl + "/users/me", {
                 credentials: "include",
@@ -287,9 +374,11 @@ const ringgApiKey = import.meta.env.PUBLIC_RINGG_API_KEY;
                   userObj.picture ||
                   null;
 
+                var userId = userPayload.id || userObj.id || null;
+                var userEmail = userPayload.email || userObj.email || null;
                 localStorage.setItem(
                   "user_profile",
-                  JSON.stringify({ name: name, avatar: avatar })
+                  JSON.stringify({ id: userId, name: name, avatar: avatar })
                 );
 
                 var quota = userPayload.quota;
@@ -305,7 +394,19 @@ const ringgApiKey = import.meta.env.PUBLIC_RINGG_API_KEY;
                       : 30;
                 var plan = (quota && quota.plan) || "free";
 
+                if (userId && typeof window.identifyAmberlyUser === "function") {
+                  window.identifyAmberlyUser({
+                    id: userId,
+                    email: userEmail,
+                    name: name,
+                    plan: plan,
+                  });
+                }
+
                 localStorage.setItem("ai_credits_display", credits + " Credits");
+                try {
+                  sessionStorage.setItem("amberly_last_sync_ms", String(Date.now()));
+                } catch (e) {}
                 window.dispatchEvent(
                   new CustomEvent("authSynced", { detail: { name: name } })
                 );
@@ -325,6 +426,12 @@ const ringgApiKey = import.meta.env.PUBLIC_RINGG_API_KEY;
                 localStorage.removeItem("user_tasks");
                 localStorage.removeItem("user_task_counts");
                 localStorage.removeItem("ai_credits_display");
+                try {
+                  sessionStorage.removeItem("amberly_last_sync_ms");
+                } catch (e) {}
+                if (typeof window.resetAmberlyAnalytics === "function") {
+                  window.resetAmberlyAnalytics();
+                }
                 window.dispatchEvent(
                   new CustomEvent("creditsUpdated", {
                     detail: {
