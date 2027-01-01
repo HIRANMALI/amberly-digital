@@ -176,7 +176,7 @@ interface StudioJobState {
   imageUrl: string | null;
   videoError: boolean;
   errorMsg: string | null;
-  isCancelling: boolean;
+  canCancel: boolean;
   cancelNotice: string | null;
 }
 
@@ -191,7 +191,7 @@ const createInitialStudioJobState = (): StudioJobState => ({
   imageUrl: null,
   videoError: false,
   errorMsg: null,
-  isCancelling: false,
+  canCancel: false,
   cancelNotice: null,
 });
 
@@ -304,7 +304,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     imageUrl,
     videoError,
     errorMsg,
-    isCancelling,
+    canCancel,
     cancelNotice,
   } = activeState;
 
@@ -1361,7 +1361,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     updateStudioState(studioKey, {
       errorMsg: null,
       cancelNotice: null,
-      isCancelling: false,
+      canCancel: true,
       selectedTaskId: null,
       taskId: null,
       isSubmitting: true,
@@ -1459,11 +1459,15 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       });
       if (generationRunIdRef.current[studioKey] !== runId) return;
 
+      updateStudioState(studioKey, {
+        canCancel: false,
+        progressMsg: submitMode === 'i2i' ? 'Generating image...' : 'Submitting task...',
+      });
+
       const controller = new AbortController();
       submitAbortRef.current[studioKey] = controller;
 
       if (submitMode === 'i2i') {
-        updateStudioState(studioKey, { progressMsg: 'Generating image...' });
         const res = await apiFetch('/tasks/image', {
           method: 'POST',
           body: form,
@@ -1514,7 +1518,6 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
           refreshProfile(); // Update daily credit count
         }
       } else {
-        updateStudioState(studioKey, { progressMsg: 'Submitting task...' });
         const res = await apiFetch('/tasks/simple', {
           method: 'POST',
           body: form,
@@ -1570,68 +1573,33 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     }
   };
 
-  const handleCancelGeneration = async () => {
+  const handleCancelGeneration = () => {
     const studioKey = activeStudio;
-    const currentState = studioStatesRef.current[studioKey];
-    if (currentState.isCancelling) return;
-    const activeId = currentState.taskId || pendingTaskIdRef.current[studioKey];
     const wasQueuedLocally = preDispatchTimerRef.current[studioKey] !== null;
-    generationRunIdRef.current[studioKey] += 1;
-
-    if (preDispatchTimerRef.current[studioKey]) {
-      clearTimeout(preDispatchTimerRef.current[studioKey]!);
-      preDispatchTimerRef.current[studioKey] = null;
+    if (!wasQueuedLocally) {
+      updateStudioState(studioKey, { canCancel: false });
+      return;
     }
+
+    generationRunIdRef.current[studioKey] += 1;
+    clearTimeout(preDispatchTimerRef.current[studioKey]!);
+    preDispatchTimerRef.current[studioKey] = null;
+
     if (submitAbortRef.current[studioKey]) {
       submitAbortRef.current[studioKey]!.abort();
       submitAbortRef.current[studioKey] = null;
     }
-    if (studioKey === 'video' && wsRef.current) {
-      const oldWs = wsRef.current;
-      wsRef.current = null;
-      setIsVideoWsConnected(false);
-      oldWs.close();
-    }
 
-    if (wasQueuedLocally || !activeId) {
-      pendingTaskIdRef.current[studioKey] = null;
-      updateStudioState(studioKey, {
-        isSubmitting: false,
-        taskStatus: 'idle',
-        taskId: null,
-        progressVal: 0,
-        progressMsg: '',
-        cancelNotice: 'Generation cancelled — no credits were used.',
-      });
-      return;
-    }
-
+    pendingTaskIdRef.current[studioKey] = null;
     updateStudioState(studioKey, {
-      isCancelling: true,
-      progressMsg: 'Cancelling & refunding credits...',
+      canCancel: false,
+      isSubmitting: false,
+      taskStatus: 'idle',
+      taskId: null,
+      progressVal: 0,
+      progressMsg: '',
+      cancelNotice: 'Generation cancelled — no credits were used.',
     });
-    let noticeMsg = 'Generation cancelled — held credits refunded.';
-    try {
-      const stopRes = await apiFetch(`/tasks/${activeId}/stop`, { method: 'POST' }, true);
-      if (stopRes.status === 400) {
-        noticeMsg = 'Generation had already completed — check My Tasks.';
-      }
-    } catch (err) {
-      console.warn('Cancel stop request warning:', err);
-    } finally {
-      pendingTaskIdRef.current[studioKey] = null;
-      updateStudioState(studioKey, {
-        isCancelling: false,
-        isSubmitting: false,
-        taskStatus: 'idle',
-        taskId: null,
-        progressVal: 0,
-        progressMsg: '',
-        cancelNotice: noticeMsg,
-      });
-      await refreshProfile();
-      fetchTasks(true, historyTab, true);
-    }
   };
 
   const connectWebSocket = (id: string, studioKey: StudioKey = 'video') => {
@@ -2662,15 +2630,16 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                   <p className="mt-4 text-[9px] text-slate-400 font-bold uppercase tracking-widest animate-pulse">
                     Please do not close this window
                   </p>
-                  <button
-                    type="button"
-                    onClick={handleCancelGeneration}
-                    disabled={isCancelling}
-                    className="mt-5 px-4 py-2 rounded-full bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
-                  >
-                    <X className="w-3.5 h-3.5 shrink-0" />
-                    <span>{isCancelling ? 'Cancelling...' : 'Cancel Generation'}</span>
-                  </button>
+                  {canCancel && (
+                    <button
+                      type="button"
+                      onClick={handleCancelGeneration}
+                      className="mt-5 px-4 py-2 rounded-full bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5 shrink-0" />
+                      <span>Cancel Generation</span>
+                    </button>
+                  )}
                 </div>
               ) : taskStatus === 'completed' && (videoUrl || imageUrl) ? (
                 <div className="h-full w-full flex flex-col justify-center items-center">
@@ -3217,25 +3186,26 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
 
                 {/* Compact Action Button inside Pill */}
                 {user && (isSubmitting || taskStatus === 'running') ? (
+                  canCancel ? (
                     <button
                       type="button"
                       onClick={handleCancelGeneration}
-                      disabled={isCancelling}
-                      className="h-8 sm:h-9 px-3 sm:px-4 rounded-full font-bold text-[11px] sm:text-xs flex items-center justify-center gap-1.5 transition-all border bg-red-50 hover:bg-red-100 text-red-700 border-red-200 cursor-pointer whitespace-nowrap active:scale-95 disabled:opacity-60 disabled:cursor-wait"
+                      className="h-8 sm:h-9 px-3 sm:px-4 rounded-full font-bold text-[11px] sm:text-xs flex items-center justify-center gap-1.5 transition-all border bg-red-50 hover:bg-red-100 text-red-700 border-red-200 cursor-pointer whitespace-nowrap active:scale-95"
                     >
-                      {isCancelling ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>Stopping...</span>
-                        </>
-                      ) : (
-                        <>
-                          <X className="w-3.5 h-3.5 shrink-0" />
-                          <span>Cancel</span>
-                        </>
-                      )}
+                      <X className="w-3.5 h-3.5 shrink-0" />
+                      <span>Cancel</span>
                     </button>
-                  ) : user && isLimitHit ? (
+                  ) : (
+                    <button
+                      type="button"
+                      disabled
+                      className="h-8 sm:h-9 px-3 sm:px-4 rounded-full font-bold text-[11px] sm:text-xs flex items-center justify-center gap-1.5 border bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed whitespace-nowrap"
+                    >
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      <span>Generating...</span>
+                    </button>
+                  )
+                ) : user && isLimitHit ? (
                     <button
                       type="button"
                       onClick={handleOpenPricing}

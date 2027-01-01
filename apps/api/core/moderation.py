@@ -4,14 +4,17 @@ Content Moderation System for Amberly Digital API
   Layer 1: Fast deterministic normalization, keyword, and contextual intent rules
   Layer 2: Context-aware semantic LLM classifier (Agnes Chat API) for subtle
            euphemisms, non-consensual undressing, and low false positives
-- Image Moderation via Cloudinary (AWS Rekognition / WebPurify)
+- Image Moderation via OpenAI Moderation API (omni-moderation-latest) & Cloudinary
 """
 
 from collections import OrderedDict
 import asyncio
+import base64
 import hashlib
+import io
 import json
 import logging
+import mimetypes
 import os
 import re
 import threading
@@ -631,23 +634,21 @@ _PUBLIC_IMAGE_MODERATION_DETAIL = (
 )
 
 # ═══════════════════════════════════════════════════
-# Local Image NSFW Moderation (NudeNet v3 ONNX)
+# Image NSFW Moderation (OpenAI omni-moderation-latest)
 # ═══════════════════════════════════════════════════
 
-# Only block explicit nudity; do not block covered body parts or benign exposed
-# labels (BELLY_EXPOSED, FEET_EXPOSED, ARMPITS_EXPOSED, MALE_BREAST_EXPOSED)
-# so normal apparel, fitness, and swimwear/fashion photoshoots pass cleanly.
-_NUDENET_BLOCKED_THRESHOLDS: dict[str, float] = {
-    "FEMALE_GENITALIA_EXPOSED": 0.45,
-    "MALE_GENITALIA_EXPOSED": 0.45,
-    "ANUS_EXPOSED": 0.45,
-    "FEMALE_BREAST_EXPOSED": 0.55,
-    "BUTTOCKS_EXPOSED": 0.60,
+_OPENAI_IMAGE_BLOCKED_THRESHOLDS: dict[str, float] = {
+    "sexual": 0.60,
+    "sexual/minors": 0.35,
+    "violence/graphic": 0.65,
+    "self-harm": 0.65,
+    "self-harm/intent": 0.60,
+    "self-harm/instructions": 0.60,
 }
 
-_NUDE_DETECTOR = None
-_NUDE_DETECTOR_LOCK = threading.Lock()
-_NUDE_DETECTOR_UNAVAILABLE = False
+_IMAGE_CACHE: OrderedDict[str, Tuple[bool, Optional[str]]] = OrderedDict()
+_IMAGE_CACHE_LOCK = threading.Lock()
+_IMAGE_CACHE_MAX = 256
 
 
 def _image_moderation_enabled() -> bool:
@@ -659,43 +660,41 @@ def _image_moderation_enabled() -> bool:
     )
 
 
-def _get_nude_detector():
-    global _NUDE_DETECTOR, _NUDE_DETECTOR_UNAVAILABLE
-    if _NUDE_DETECTOR is not None:
-        return _NUDE_DETECTOR
-    if _NUDE_DETECTOR_UNAVAILABLE:
-        return None
-    with _NUDE_DETECTOR_LOCK:
-        if _NUDE_DETECTOR is not None:
-            return _NUDE_DETECTOR
-        if _NUDE_DETECTOR_UNAVAILABLE:
-            return None
-        try:
-            from nudenet import NudeDetector  # type: ignore
-
-            _NUDE_DETECTOR = NudeDetector()
-            logger.info("[Moderation] NudeNet image detector initialized.")
-            return _NUDE_DETECTOR
-        except Exception as e:
-            _NUDE_DETECTOR_UNAVAILABLE = True
-            logger.warning(f"[Moderation] NudeNet unavailable, skipping local image scan ({type(e).__name__}: {e})")
-            return None
+def _image_fail_closed() -> bool:
+    return os.environ.get("MODERATION_IMAGE_FAIL_CLOSED", "false").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
 
 
-def _load_bgr_image_for_detector(file_path: str):
-    """Load an image into a 3-channel BGR numpy array so grayscale/RGBA/WebP files work reliably."""
-    from PIL import Image, ImageOps  # type: ignore
-    import numpy as np  # type: ignore
+def _encode_image_for_moderation(file_path: str) -> Tuple[str, str]:
+    """Read image, downscale large files for fast API upload, and return (data_uri, sha256)."""
+    with open(file_path, "rb") as f:
+        raw_bytes = f.read()
 
-    with Image.open(file_path) as img:
-        img = ImageOps.exif_transpose(img).convert("RGB")
-        rgb = np.asarray(img, dtype=np.uint8)
-        return rgb[:, :, ::-1].copy()
+    file_hash = hashlib.sha256(raw_bytes).hexdigest()
+
+    try:
+        from PIL import Image, ImageOps  # type: ignore
+
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            img = ImageOps.exif_transpose(img).convert("RGB")
+            img.thumbnail((1024, 1024))
+            buf = io.BytesIO()
+            img.save(buf, format="JPEG", quality=85)
+            encoded = base64.b64encode(buf.getvalue()).decode("ascii")
+            return f"data:image/jpeg;base64,{encoded}", file_hash
+    except Exception:
+        mime = mimetypes.guess_type(file_path)[0] or "image/png"
+        encoded = base64.b64encode(raw_bytes).decode("ascii")
+        return f"data:{mime};base64,{encoded}", file_hash
 
 
 def is_image_safe(file_path: str) -> Tuple[bool, Optional[str]]:
     """
-    Scan a local image file with NudeNet v3 (ONNX) for explicit nudity.
+    Scan a local image file with OpenAI's free omni-moderation-latest API.
     Returns (True, None) if safe, or (False, internal_reason) if flagged.
     """
     if not _image_moderation_enabled():
@@ -703,34 +702,75 @@ def is_image_safe(file_path: str) -> Tuple[bool, Optional[str]]:
     if not file_path or not os.path.exists(file_path):
         return True, None
 
-    detector = _get_nude_detector()
-    if detector is None:
+    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        logger.warning("[Moderation] OPENAI_API_KEY is not set; skipping image safety scan.")
+        if _image_fail_closed():
+            return False, "Image could not be verified by content safety service."
         return True, None
 
     try:
-        try:
-            img_input = _load_bgr_image_for_detector(file_path)
-            detections = detector.detect(img_input)
-        except Exception:
-            detections = detector.detect(file_path)
-
-        for det in detections or []:
-            label = str(det.get("class", "")).strip()
-            raw_score = det.get("score", 0.0)
-            if not isinstance(raw_score, (int, float)):
-                continue
-            score = float(raw_score)
-            threshold = _NUDENET_BLOCKED_THRESHOLDS.get(label)
-            if threshold is not None and score >= threshold:
-                return False, f"NudeNet detected {label} ({score:.2f} >= {threshold:.2f})"
-        return True, None
+        data_uri, file_hash = _encode_image_for_moderation(file_path)
     except Exception as e:
-        logger.warning(f"[Moderation] Local image scan skipped for {file_path} ({type(e).__name__}: {e})")
+        logger.warning(f"[Moderation] Could not read image {file_path} ({type(e).__name__}: {e})")
+        return True, None
+
+    with _IMAGE_CACHE_LOCK:
+        cached = _IMAGE_CACHE.get(file_hash)
+        if cached is not None:
+            _IMAGE_CACHE.move_to_end(file_hash)
+            return cached
+
+    model = os.environ.get("MODERATION_IMAGE_MODEL", "omni-moderation-latest").strip() or "omni-moderation-latest"
+    timeout_sec = float(os.environ.get("MODERATION_IMAGE_TIMEOUT", "6.0"))
+
+    try:
+        resp = requests.post(
+            "https://api.openai.com/v1/moderations",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": model,
+                "input": [
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": data_uri},
+                    }
+                ],
+            },
+            timeout=timeout_sec,
+        )
+        resp.raise_for_status()
+        results = resp.json().get("results") or []
+        first = results[0] if results else {}
+        categories = first.get("categories") or {}
+        scores = first.get("category_scores") or {}
+
+        verdict: Tuple[bool, Optional[str]] = (True, None)
+        for cat, threshold in _OPENAI_IMAGE_BLOCKED_THRESHOLDS.items():
+            raw_score = scores.get(cat, 0.0)
+            score = float(raw_score) if isinstance(raw_score, (int, float)) else 0.0
+            if bool(categories.get(cat)) or score >= threshold:
+                verdict = (False, f"OpenAI moderation flagged {cat} ({score:.2f} >= {threshold:.2f})")
+                break
+
+        with _IMAGE_CACHE_LOCK:
+            _IMAGE_CACHE[file_hash] = verdict
+            if len(_IMAGE_CACHE) > _IMAGE_CACHE_MAX:
+                _IMAGE_CACHE.popitem(last=False)
+
+        return verdict
+    except Exception as e:
+        logger.warning(f"[Moderation] OpenAI image scan skipped/failed for {file_path} ({type(e).__name__}: {e})")
+        if _image_fail_closed():
+            return False, "Image could not be verified by content safety service. Please try again."
         return True, None
 
 
 def validate_image_safety(file_path: Optional[str], field_name: str = "Image") -> None:
-    """Synchronous local image safety validator. Raises HTTPException(400) on violation."""
+    """Synchronous image safety validator. Raises HTTPException(400) on violation."""
     if not file_path or not os.path.exists(file_path):
         return
 
@@ -762,7 +802,7 @@ def upload_and_moderate_image(
     skip_local_scan: bool = False,
 ) -> dict:
     """
-    Runs local NudeNet image moderation and uploads the image to Cloudinary for permanent storage.
+    Runs OpenAI image moderation and uploads the image to Cloudinary for permanent storage.
     If a moderation_model is provided (and supported on the Cloudinary account),
     it also checks the Cloudinary moderation verdict.
 

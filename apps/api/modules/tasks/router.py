@@ -689,8 +689,12 @@ async def _run_image_generation_task(
     image_api = AgnesImageAPI(api_key=api_key, model=image_model_val)
     temp_cleanup_paths: List[str] = []
 
-    async def _is_user_cancelled() -> bool:
-        return cancel_event.is_set() or (cancel_key in cancelled_task_ids) or await request.is_disconnected()
+    async def _is_user_cancelled(check_disconnect: bool = False) -> bool:
+        if cancel_event.is_set() or (cancel_key in cancelled_task_ids):
+            return True
+        if check_disconnect:
+            return await request.is_disconnected()
+        return False
 
     try:
         ref_urls: List[str] = []
@@ -725,7 +729,7 @@ async def _run_image_generation_task(
             except Exception as e:
                 logger.error(f"[Cloudinary] Failed to upload image gen reference: {e}")
 
-        if await _is_user_cancelled():
+        if await _is_user_cancelled(check_disconnect=True):
             raise asyncio.CancelledError("Cancelled before image API call")
 
         async def _run_cancellable(awaitable):
@@ -1712,6 +1716,7 @@ async def stop_task(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ):
+    """Reject mid-flight cancellation once a task has been dispatched to the AI engine."""
     from modules.tasks.crud import get_task_by_internal_id
     db_task = await get_task_by_internal_id(db, task_id)
     if db_task and db_task.user_id != current_user.id:
@@ -1720,37 +1725,11 @@ async def stop_task(
     if db_task and db_task.status == "completed":
         raise HTTPException(status_code=400, detail="Task already completed")
 
-    cancel_key = (str(current_user.id), task_id)
-    cancelled_task_ids.add(cancel_key)
-
-    stopped_any = False
-
-    # 1. Signal active synchronous image task if running
-    img_cancel_ev = active_image_tasks.get(task_id)
-    if img_cancel_ev is not None:
-        img_cancel_ev.set()
-        stopped_any = True
-
-    # 2. Signal active video pipeline if running
-    if task_id in active_pipelines:
-        pipeline = active_pipelines[task_id]
-        pipeline.stop()
-        stopped_any = True
-
-        dir_name = _find_dir_name(task_id)
-        tm = TaskManager(task_id, dir_name=dir_name)
-        state = tm.load()
-        if state and state.status in (StepStatus.PENDING, StepStatus.RUNNING):
-            tm.update_state(status=StepStatus.FAILED)
-            logger.info(f"[Stop] Task {task_id} status -> failed (stop requested)")
-
-    # 3. Immediately fail & refund held credits if the DB task exists and is still pending/running
-    if db_task and db_task.status in ("pending", "running"):
-        await _safe_fail_and_refund(task_id, "Stopped by user", actor="user")
-        stopped_any = True
-
-    logger.info(f"[Stop] Task {task_id} stop processed (stopped_any={stopped_any})")
-    return {"ok": True, "task_id": task_id, "stopped": stopped_any}
+    logger.info(f"[Stop] Rejected stop/refund for dispatched task {task_id} (user={current_user.id})")
+    raise HTTPException(
+        status_code=409,
+        detail="Generation has already been dispatched to the AI engine and cannot be cancelled or refunded.",
+    )
 
 
 # ═══════════════════════════════════════════════════
