@@ -35,7 +35,7 @@ import {
 } from 'lucide-react';
 import { PricingPlans } from './PricingPlans';
 import { ClothingPhotoshootStudio, type ClothingWorkflow, type SessionShot } from './ClothingPhotoshootStudio';
-import { trackEvent } from '@/lib/analytics';
+import { trackEvent, identifyUserAnalytics, resetUserAnalytics } from '@/lib/analytics';
 
 const STUDIO_DRAFT_STORAGE_KEY = 'amberly_pending_studio_draft';
 
@@ -694,10 +694,12 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
             if (avatarCookie) avatarCookie = avatarCookie.replace(/^"|"$/g, '');
 
             const userPayload = data.data || data;
+            const userId = userPayload.id || userPayload.user?.id || null;
+            const userEmail = userPayload.email || userPayload.user?.email || null;
             const name = userPayload.name || userPayload.full_name || userPayload.user?.name || userPayload.user?.full_name || userPayload.email?.split('@')[0] || userPayload.user?.email?.split('@')[0] || nameCookie || 'User';
             const avatar = userPayload.avatar_url || userPayload.picture || userPayload.user?.avatar_url || userPayload.user?.picture || avatarCookie || null;
 
-            const updatedUser = { name, avatar };
+            const updatedUser = { id: userId, name, avatar };
             setUser(updatedUser);
             localStorage.setItem('user_profile', JSON.stringify(updatedUser));
 
@@ -705,9 +707,19 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
               setQuota(userPayload.quota);
               localStorage.setItem('user_quota', JSON.stringify(userPayload.quota));
             }
+
+            if (userId) {
+              identifyUserAnalytics({
+                id: userId,
+                email: userEmail,
+                name,
+                plan: userPayload.quota?.plan || userPayload.plan || 'free',
+              });
+            }
           } else {
             setUser(null);
             setQuota(null);
+            resetUserAnalytics();
             localStorage.removeItem('user_profile');
             localStorage.removeItem('user_tasks');
       localStorage.removeItem('user_task_counts');
@@ -1141,6 +1153,9 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     if (!needsFallbackPoll || !user) return;
 
     const interval = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
       try {
         const params = new URLSearchParams({
           limit: String(TASKS_BATCH_SIZE),
@@ -1198,7 +1213,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       } catch (err) {
         console.error("Error polling running tasks", err);
       }
-    }, 6000);
+    }, 10000);
 
     return () => clearInterval(interval);
   }, [
@@ -1780,6 +1795,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       localStorage.removeItem('user_task_counts');
       localStorage.removeItem('user_quota');
       localStorage.removeItem('ai_credits_display');
+      resetUserAnalytics();
       window.location.reload();
     }
   };
