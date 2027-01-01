@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { getAdminAuth, unauthorizedResponse } from "@/lib/adminAuth";
 import { checkRateLimit, rateLimitExceededResponse } from "@/lib/rateLimit";
+import { getPostHogServer } from "@/lib/posthog-server";
 
 interface ConsultationPayload {
   businessName: string;
@@ -164,6 +165,18 @@ export const POST: APIRoute = async (context) => {
     }
 
     if (!persistedRecord && !slackNotified) {
+      try {
+        const posthog = getPostHogServer();
+        if (posthog) {
+          posthog.logger.error("consultation booking could not be delivered", {
+            persisted: false,
+            slack_notified: false,
+          });
+          await posthog.flush().catch(() => {});
+        }
+      } catch {
+        // Logging must never replace the error response
+      }
       return new Response(
         JSON.stringify({
           error:
@@ -171,6 +184,32 @@ export const POST: APIRoute = async (context) => {
         }),
         { status: 502, headers: { "Content-Type": "application/json" } }
       );
+    }
+
+    try {
+      const posthog = getPostHogServer();
+      if (posthog) {
+        const sessionId = context.request.headers.get("X-POSTHOG-SESSION-ID");
+        posthog.capture({
+          // Client-supplied analytics context; personless when absent
+          distinctId: context.request.headers.get("X-POSTHOG-DISTINCT-ID") || undefined,
+          event: "consultation_booking_create",
+          properties: {
+            interested_service: interestedService,
+            persisted: Boolean(persistedRecord),
+            slack_notified: slackNotified,
+            ...(sessionId ? { $session_id: sessionId } : {}),
+          },
+        });
+        // A booking saved by only one of the two channels needs follow-up
+        posthog.logger[persistedRecord ? "info" : "warn"]("consultation booking accepted", {
+          persisted: Boolean(persistedRecord),
+          slack_notified: slackNotified,
+        });
+        await posthog.flush().catch(() => {});
+      }
+    } catch {
+      // Analytics must never fail a saved booking
     }
 
     return new Response(

@@ -10,6 +10,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
+import { trackEvent } from '@/lib/analytics';
 
 interface PricingPlansProps {
   apiUrl?: string;
@@ -285,11 +286,12 @@ export const PricingPlans = ({
                   ) : (
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        trackEvent('pro_upgrade_click', { is_overlay: isOverlay });
                         setCheckoutNotice(
                           'Online Pro checkout is launching soon. Start with 30 free credits in Studio or contact us for instant Pro activation.'
-                        )
-                      }
+                        );
+                      }}
                       className="w-full py-2.5 px-5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold flex items-center justify-center gap-2 transition-colors shadow-xs cursor-pointer"
                     >
                       <Crown className="w-4 h-4 shrink-0" />

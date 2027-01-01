@@ -531,6 +531,11 @@ export const ClothingPhotoshootStudio: React.FC<ClothingPhotoshootStudioProps> =
           setSessionShots((prev) => [...resolvedShots, ...prev]);
           setActiveShotId(resolvedShots[0].id);
           setCompareMode(resolvedShots.length > 1 ? 'grid' : 'after');
+          trackEvent('studio_generation_complete', {
+            studio: 'clothing',
+            workflow,
+            num_images: resolvedShots.length,
+          });
         }
         activeTaskIdRef.current = null;
         setIsGenerating(false);
@@ -540,6 +545,7 @@ export const ClothingPhotoshootStudio: React.FC<ClothingPhotoshootStudioProps> =
       }
     } catch (err: any) {
       if (err?.name === 'AbortError' || runIdRef.current !== runId) return;
+      trackEvent('studio_generation_fail', { studio: 'clothing', workflow });
       setErrorMsg(err?.message || 'Failed to generate photoshoot.');
       setIsGenerating(false);
       setProgressMsg('');
@@ -552,6 +558,10 @@ export const ClothingPhotoshootStudio: React.FC<ClothingPhotoshootStudioProps> =
     runIdRef.current += 1;
     const activeId = activeTaskIdRef.current;
     const wasPreDispatch = preTimerRef.current !== null;
+    trackEvent('studio_generation_cancel', {
+      studio: 'clothing',
+      before_dispatch: wasPreDispatch,
+    });
 
     if (preTimerRef.current) {
       clearTimeout(preTimerRef.current);
