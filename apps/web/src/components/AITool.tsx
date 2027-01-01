@@ -417,6 +417,13 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
   const preDispatchTimerRef = useRef<Record<StudioKey, ReturnType<typeof setTimeout> | null>>({ image: null, clothing: null, video: null });
   const pendingTaskIdRef = useRef<Record<StudioKey, string | null>>({ image: null, clothing: null, video: null });
   const generationRunIdRef = useRef<Record<StudioKey, number>>({ image: 0, clothing: 0, video: 0 });
+  // The WebSocket and the fallback poll can both report a task, so track each outcome once
+  const reportedTaskIdsRef = useRef<Set<string>>(new Set());
+  const trackTaskOutcome = (taskId: string, succeeded: boolean, studio: StudioKey) => {
+    if (reportedTaskIdsRef.current.has(taskId)) return;
+    reportedTaskIdsRef.current.add(taskId);
+    trackEvent(succeeded ? 'studio_generation_complete' : 'studio_generation_fail', { studio });
+  };
   const startFrameInputRef = useRef<HTMLInputElement>(null);
   const endFrameInputRef = useRef<HTMLInputElement>(null);
   const promptTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -570,6 +577,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       // Refresh failed or invalid session -> Clear stale user state
       setUser(null);
       setQuota(null);
+      resetUserAnalytics();
       if (typeof window !== 'undefined') {
         localStorage.removeItem('user_profile');
         localStorage.removeItem('user_tasks');
@@ -719,7 +727,8 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
           } else {
             setUser(null);
             setQuota(null);
-            resetUserAnalytics();
+            // A server error is not a sign-out, so keep the identity unless the session was rejected
+            if (res.status === 401 || res.status === 403) resetUserAnalytics();
             localStorage.removeItem('user_profile');
             localStorage.removeItem('user_tasks');
       localStorage.removeItem('user_task_counts');
@@ -962,6 +971,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
 
   const handleDownload = async (url: string, filename: string = 'generated-result') => {
     if (!url) return;
+    trackEvent('studio_result_download', { studio: activeStudio, source_view: view });
     
     // Natively trigger download if it is a base64 data URI
     if (url.startsWith('data:')) {
@@ -1187,6 +1197,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                 const mediaUrl = getValidMediaUrl(currentTask);
                 const isVideo = !isImageTask(currentTask);
 
+                if (st.isSubmitting) trackTaskOutcome(targetId, true, studioKey);
                 updateStudioState(studioKey, {
                   taskStatus: 'completed',
                   isSubmitting: false,
@@ -1200,6 +1211,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                 }
                 refreshProfile();
               } else if (currentTask && currentTask.status === 'failed') {
+                if (st.isSubmitting) trackTaskOutcome(targetId, false, studioKey);
                 updateStudioState(studioKey, {
                   taskStatus: 'failed',
                   isSubmitting: false,
@@ -1488,6 +1500,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
           if (res.status === 402 || res.status === 403 || res.status === 429) {
             refreshProfile();
             if (errCode === 'INSUFFICIENT_CREDITS' || res.status === 403) {
+              trackEvent('studio_upgrade_prompt_view', { source: 'generation_limit', studio: studioKey });
               setUpgradeReason(msg);
               setShowUpgradeModal(true);
             }
@@ -1509,6 +1522,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
             taskStatus: 'completed',
             isSubmitting: false,
           });
+          trackEvent('studio_generation_complete', { studio: studioKey });
           clearImageStudioInputs();
           fetchTasks(true, historyTab, true); // Refresh sidebar tasks
           refreshProfile(); // Update daily credit count
@@ -1539,6 +1553,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
           if (res.status === 402 || res.status === 403 || res.status === 429) {
             refreshProfile();
             if (errCode === 'INSUFFICIENT_CREDITS' || res.status === 403) {
+              trackEvent('studio_upgrade_prompt_view', { source: 'generation_limit', studio: studioKey });
               setUpgradeReason(msg);
               setShowUpgradeModal(true);
             }
@@ -1558,6 +1573,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
         return;
       }
       pendingTaskIdRef.current[studioKey] = null;
+      trackEvent('studio_generation_fail', { studio: studioKey });
       updateStudioState(studioKey, {
         errorMsg: err.message || "An error occurred",
         isSubmitting: false,
@@ -1577,6 +1593,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
     const activeId = currentState.taskId || pendingTaskIdRef.current[studioKey];
     const wasQueuedLocally = preDispatchTimerRef.current[studioKey] !== null;
     generationRunIdRef.current[studioKey] += 1;
+    trackEvent('studio_generation_cancel', { studio: studioKey, before_dispatch: wasQueuedLocally });
 
     if (preDispatchTimerRef.current[studioKey]) {
       clearTimeout(preDispatchTimerRef.current[studioKey]!);
@@ -1681,6 +1698,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       }
       
       if (msg.status === 'completed') {
+        trackTaskOutcome(id, true, studioKey);
         const directMediaUrl =
           msg.data?.video_url ||
           msg.video_url ||
@@ -1740,6 +1758,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
         setIsVideoWsConnected(false);
         ws.close();
       } else if (msg.status === 'failed') {
+        trackTaskOutcome(id, false, studioKey);
         updateStudioState(studioKey, {
           taskStatus: 'failed',
           errorMsg: msg.message || 'Video generation failed. Any held credits were refunded.',
@@ -1795,6 +1814,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
       localStorage.removeItem('user_task_counts');
       localStorage.removeItem('user_quota');
       localStorage.removeItem('ai_credits_display');
+      trackEvent('auth_logout');
       resetUserAnalytics();
       window.location.reload();
     }
@@ -2150,6 +2170,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
             ) : (
               <a
                 href={googleAuthUrl}
+                onClick={() => trackEvent('auth_signin_start', { source: 'studio_sidebar', mode })}
                 className="w-full py-2.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 transition-colors shadow-xs"
               >
                 <GoogleLogo />
@@ -2345,6 +2366,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
             ) : (
               <a
                 href={googleAuthUrl}
+                onClick={() => trackEvent('auth_signin_start', { source: 'studio_header', mode })}
                 title="Sign In"
                 aria-label="Sign In"
                 className="inline-flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:h-auto sm:px-3.5 sm:py-1.5 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200 text-neutral-950 text-xs font-semibold transition-colors shrink-0"
@@ -2438,6 +2460,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                 </div>
                 <a
                   href={googleAuthUrl}
+                  onClick={() => trackEvent('auth_signin_start', { source: 'studio_tasks_view', mode })}
                   className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-black uppercase tracking-wider transition-colors"
                 >
                   <GoogleLogo />
@@ -2608,6 +2631,10 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
             onOpenSignIn={() => setShowGuestSignInModal(true)}
             onOpenPricing={(reason) => {
               if (reason) setUpgradeReason(reason);
+              trackEvent('studio_upgrade_prompt_view', {
+                source: reason ? 'generation_limit' : 'upgrade_button',
+                studio: 'clothing',
+              });
               setShowUpgradeModal(true);
             }}
             onAnimateToVideo={handleAnimateClothingToVideo}
@@ -3401,6 +3428,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                               if (opt.locked) {
                                 setShowQualityDropdown(false);
                                 setUpgradeReason('2K Ultra HD video generation is available on the Pro plan.');
+                                trackEvent('studio_upgrade_prompt_view', { source: 'locked_quality', studio: 'video' });
                                 setShowUpgradeModal(true);
                                 return;
                               }
@@ -3479,6 +3507,7 @@ export const AITool = ({ apiUrl, localApiUrl }: { apiUrl: string; localApiUrl?: 
                               if (opt.locked) {
                                 setShowDurationDropdown(false);
                                 setUpgradeReason('12-second video generation is available on the Pro plan.');
+                                trackEvent('studio_upgrade_prompt_view', { source: 'locked_duration', studio: 'video' });
                                 setShowUpgradeModal(true);
                                 return;
                               }

@@ -454,6 +454,8 @@ const currentPath = Astro.url.pathname;
 </script>
 
 <script>
+  import { identifyUserAnalytics, resetUserAnalytics } from "@/lib/analytics";
+
   // Mobile menu open/close toggles
   const btn = document.getElementById("mobile-menu-btn");
   const drawer = document.getElementById("mobile-drawer");
@@ -672,7 +674,8 @@ const currentPath = Astro.url.pathname;
           userPayload?.user?.picture ||
           null;
 
-        localStorage.setItem("user_profile", JSON.stringify({ name, avatar }));
+        const userId = userPayload?.id || userPayload?.user?.id || null;
+        localStorage.setItem("user_profile", JSON.stringify({ id: userId, name, avatar }));
 
         const quota = userPayload?.quota;
         if (quota) {
@@ -688,6 +691,12 @@ const currentPath = Astro.url.pathname;
         const plan = quota?.plan || "free";
 
         localStorage.setItem("ai_credits_display", `${credits} Credits`);
+        identifyUserAnalytics({
+          id: userId,
+          email: userPayload?.email || userPayload?.user?.email || null,
+          name,
+          plan,
+        });
         applyAuthAndCreditsUi(true, credits, plan);
       } else if (res.status === 401 || res.status === 403) {
         localStorage.removeItem("user_profile");
@@ -695,6 +704,7 @@ const currentPath = Astro.url.pathname;
         localStorage.removeItem("user_tasks");
         localStorage.removeItem("user_task_counts");
         localStorage.removeItem("ai_credits_display");
+        resetUserAnalytics();
         applyAuthAndCreditsUi(false, 30, "free");
       }
     } catch {}
